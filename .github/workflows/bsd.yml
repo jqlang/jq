@@ -16,7 +16,7 @@ jobs:
       - name: Clone repository
         uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: recursive
       - name: Build and test
         uses: vmactions/freebsd-vm@v1
         with:
@@ -52,7 +52,7 @@ jobs:
       - name: Clone repository
         uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: recursive
       - name: Build and test
         uses: vmactions/netbsd-vm@v1
         with:
