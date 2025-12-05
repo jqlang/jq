@@ -1175,15 +1175,14 @@ sections:
           for each `k: v` entry in the input, the output array
           includes `{"key": k, "value": v}`.
 
-          If `to_entries` is passed an array, it works like
-          `enumerate` in other languages: each element is converted
-          to an object with its index as `key` and its value as `value`.
-
           `from_entries` does the opposite conversion, and `with_entries(f)`
           is a shorthand for `to_entries | map(f) | from_entries`, useful for
           doing some operation to all keys and values of an object.
           `from_entries` accepts `"key"`, `"Key"`, `"name"`, `"Name"`,
           `"value"`, and `"Value"` as keys.
+
+          `to_entries` also accepts an array, using the index of each
+          element as its `key`.
 
         examples:
           - program: 'to_entries'
