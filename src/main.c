@@ -236,6 +236,10 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
     } else if (jv_is_valid(error_message)) {
       if (jv_get_kind(error_message) != JV_KIND_STRING) {
         error_message = jv_dump_string(error_message, 0);
+        if (!jv_is_valid(error_message)) {
+          jv_free(error_message);
+          error_message = jv_string("<value too large>");
+        }
       }
       // No prefix or trailing newline should be added to the output of
       // `halt_error`.
@@ -254,7 +258,8 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
     } else {
       msg = jv_dump_string(msg, 0);
       fprintf(stderr, "jq: error (at %s) (not a string): %s\n",
-              jv_string_value(input_pos), jv_string_value(msg));
+              jv_string_value(input_pos), jv_is_valid(msg) ?
+              jv_string_value(msg) : "<value too large>");
     }
     ret = JQ_ERROR_UNKNOWN;
     jv_free(input_pos);
@@ -277,7 +282,8 @@ static void stderr_cb(void *data, jv input) {
         stderr, dumpopts & JV_PRINT_ISATTY);
   } else {
     input = jv_dump_string(input, 0);
-    fprintf(stderr, "%s", jv_string_value(input));
+    fprintf(stderr, "%s", jv_is_valid(input) ?
+            jv_string_value(input) : "<value too large>");
   }
   jv_free(input);
 }
