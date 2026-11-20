@@ -75,6 +75,18 @@ null
 "ISgpPD4mJyIJ"
 "!()<>&'\"\t"
 
+(["a\u0000b", "a\\0b"] | @csv)
+null
+"\"a\u0000b\",\"a\\0b\""
+
+(["a\u0000b", "a\\0b"] | @tsv)
+null
+"a\\0b\ta\\\\0b"
+
+map(@html)
+["a\u0000b", "a\\0b"]
+["a\u0000b", "a\\0b"]
+
 # regression test for #436
 @base64
 "foóbar\n"

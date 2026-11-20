@@ -588,12 +588,12 @@ static const unsigned char BASE64_DECODE_TABLE[256] = {
 };
 
 
-static jv escape_string(jv input, const char* escapings) {
+static jv escape_string(jv input, const char* escapings, const char* nul_escaping) {
 
   assert(jv_get_kind(input) == JV_KIND_STRING);
   const char* lookup[128] = {0};
   const char* p = escapings;
-  lookup[0] = "\\0";
+  lookup[0] = nul_escaping;
   while (*p) {
     lookup[(int)*p] = p+1;
     p++;
@@ -631,19 +631,21 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
     jv_free(fmt);
     return f_tostring(jq, input);
   } else if (!strcmp(fmt_s, "csv") || !strcmp(fmt_s, "tsv")) {
-    const char *quotes, *sep, *escapings;
+    const char *quotes, *sep, *escapings, *nul_escaping;
     const char *msg;
     if (!strcmp(fmt_s, "csv")) {
       msg = "cannot be csv-formatted, only array";
       quotes = "\"";
       sep = ",";
       escapings = "\"\"\"\0";
+      nul_escaping = NULL;
     } else {
       msg = "cannot be tsv-formatted, only array";
       assert(!strcmp(fmt_s, "tsv"));
       quotes = "";
       sep = "\t";
       escapings = "\t\\t\0\r\\r\0\n\\n\0\\\\\\\0";
+      nul_escaping = "\\0";
     }
     jv_free(fmt);
     if (jv_get_kind(input) != JV_KIND_ARRAY)
@@ -670,7 +672,7 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
         break;
       case JV_KIND_STRING: {
         line = jv_string_append_str(line, quotes);
-        line = jv_string_concat(line, escape_string(x, escapings));
+        line = jv_string_concat(line, escape_string(x, escapings, nul_escaping));
         line = jv_string_append_str(line, quotes);
         break;
       }
@@ -684,7 +686,7 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
     return line;
   } else if (!strcmp(fmt_s, "html")) {
     jv_free(fmt);
-    return escape_string(f_tostring(jq, input), "&&amp;\0<&lt;\0>&gt;\0'&apos;\0\"&quot;\0");
+    return escape_string(f_tostring(jq, input), "&&amp;\0<&lt;\0>&gt;\0'&apos;\0\"&quot;\0", NULL);
   } else if (!strcmp(fmt_s, "uri")) {
     jv_free(fmt);
     input = f_tostring(jq, input);
@@ -762,8 +764,14 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
         break;
 
       case JV_KIND_STRING: {
+        if (memchr(jv_string_value(x), '\0', jv_string_length_bytes(jv_copy(x)))) {
+          jv_free(x);
+          jv_free(input);
+          jv_free(line);
+          return jv_invalid_with_msg(jv_string("@sh cannot encode strings containing NUL bytes"));
+        }
         line = jv_string_append_str(line, "'");
-        line = jv_string_concat(line, escape_string(x, "''\\''\0"));
+        line = jv_string_concat(line, escape_string(x, "''\\''\0", NULL));
         line = jv_string_append_str(line, "'");
         break;
       }
