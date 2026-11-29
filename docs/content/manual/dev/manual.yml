@@ -3361,6 +3361,12 @@ sections:
       `significand` `sin` `sinh` `sqrt` `tan` `tanh` `tgamma` `trunc`
       `y0` `y1`.
 
+      The result of `gamma` depends on the C library, not just its
+      availability. For example, on glibc `gamma` returns the natural
+      logarithm of the absolute value of the gamma function, like
+      `lgamma`. Use `tgamma` for the gamma function itself or `lgamma`
+      for the logarithm of its absolute value, where available.
+
       Two-input C math functions: `atan2` `copysign` `drem` `fdim`
       `fmax` `fmin` `fmod` `frexp` `hypot` `jn` `ldexp` `modf`
       `nextafter` `nexttoward` `pow` `remainder` `scalb` `scalbln` `yn`.
