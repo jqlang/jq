@@ -6,6 +6,7 @@
 #include <locale.h>
 #endif
 #include <stdlib.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -41,6 +42,18 @@ extern void jv_tsd_dtoa_ctx_init();
 #include "src/config_opts.inc"
 
 int jq_testsuite(jv lib_dirs, int verbose, int argc, char* argv[]);
+
+/* Use write(2) directly because stdio is not async-signal-safe. */
+static void sigint_handler(int signo) {
+  static const char color_reset[] = "\033[0m";
+#ifdef WIN32
+  (void)_write(_fileno(stdout), color_reset, sizeof(color_reset) - 1);
+#else
+  (void)write(STDOUT_FILENO, color_reset, sizeof(color_reset) - 1);
+#endif
+  signal(signo, SIG_DFL);
+  raise(signo);
+}
 
 /*
  * For a longer help message we could use a better option parsing
@@ -572,6 +585,11 @@ int main(int argc, char* argv[]) {
   if (options & ASCII_OUTPUT) dumpopts |= JV_PRINT_ASCII;
   if (options & COLOR_OUTPUT) dumpopts |= JV_PRINT_COLOR;
   if (options & NO_COLOR_OUTPUT) dumpopts &= ~JV_PRINT_COLOR;
+
+  if ((dumpopts & JV_PRINT_COLOR) && signal(SIGINT, sigint_handler) == SIG_ERR) {
+    perror("jq: error: installing SIGINT handler");
+    exit(2);
+  }
 
   if (!jq_set_colors(getenv("JQ_COLORS")))
       fprintf(stderr, "Failed to set $JQ_COLORS\n");

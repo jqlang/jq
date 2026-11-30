@@ -820,6 +820,9 @@ if $test_no_color && command -v script >/dev/null 2>&1; then
   od -tc $d/expect
   od -tc $d/color
   cmp $d/color $d/expect
+  if command -v python3 >/dev/null 2>&1 && [ -z "$VALGRIND" ]; then
+    python3 "$JQTESTDIR/pty-sigint-test.py" $JQ_NO_B -C -n '"x" * 100000000'
+  fi
 fi
 
 # #2785
