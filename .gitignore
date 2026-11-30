@@ -41,6 +41,7 @@ configure
 aclocal.m4
 Makefile.in
 version.h
+jq_version.h
 .remake-version-h
 config.cache
 *.rpm

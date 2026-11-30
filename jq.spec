@@ -55,6 +55,7 @@ rm -rf %{buildroot}
 %{_datadir}/doc/%{name}/README.md
 %{_datadir}/man/man1/jq.1
 %{_includedir}/jq.h
+%{_includedir}/jq_version.h
 %{_includedir}/jv.h
 %{_prefix}/lib/libjq.a
 %{_prefix}/lib/libjq.la
