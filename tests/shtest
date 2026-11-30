@@ -308,6 +308,34 @@ elif [ $? -ne 5 ]; then
 fi
 cmp $d/out $d/expected
 
+# With -e, the status of a later input must not replace an earlier error (#3745)
+if printf '0\nnull\n' | $VALGRIND $Q $JQ -e 'if . == 0 then error("e") else . end' > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an earlier input raised an error and a later input outputs null" 1>&2
+  exit 1
+elif [ $? -ne 5 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+echo null > $d/expected
+cmp $d/out $d/expected
+if printf '0\n1\n' | $VALGRIND $Q $JQ -e 'if . == 0 then error("e") elif . == 1 then empty else . end' > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an earlier input raised an error and no later input outputs" 1>&2
+  exit 1
+elif [ $? -ne 5 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out /dev/null
+if printf '0\n2\n' | $VALGRIND $Q $JQ -e 'if . == 0 then error("e") else . end' > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an earlier input raised an error and a later input succeeds" 1>&2
+  exit 1
+elif [ $? -ne 5 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+echo 2 > $d/expected
+cmp $d/out $d/expected
+
 # Regression tests for #3194
 echo 42 > $d/expected
 $JQ -nn 42 > $d/out 2>&1
