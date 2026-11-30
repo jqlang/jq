@@ -336,6 +336,23 @@ fi
 echo 2 > $d/expected
 cmp $d/out $d/expected
 
+# A later halt/halt_error is an explicit status and still wins over an earlier error (#3745)
+if ! printf '0\nnull\n' | $VALGRIND $Q $JQ -e 'if . == 0 then error("e") else halt end' > $d/out 2>/dev/null; then
+  echo "jq halt after an earlier error should exit zero" 1>&2
+  exit 1
+fi
+for code in 7 0; do
+  if printf '0\nnull\n' | $VALGRIND $Q $JQ -e "if . == 0 then error(\"e\") else halt_error($code) end" > $d/out 2>/dev/null; then
+    ret=0
+  else
+    ret=$?
+  fi
+  if [ "$ret" -ne "$code" ]; then
+    echo "halt_error($code) after an earlier error exited $ret" 1>&2
+    exit 1
+  fi
+done
+
 # Regression tests for #3194
 echo 42 > $d/expected
 $JQ -nn 42 > $d/out 2>&1
