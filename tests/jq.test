@@ -2667,6 +2667,10 @@ try 0[implode] catch .
 []
 "Cannot index number with string (\"\")"
 
+implode | explode
+[-0.5, -1e100, 1e100, -0.0]
+[65533, 65533, 65533, 0]
+
 # walk
 walk(.)
 {"x":0}
