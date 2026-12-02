@@ -76,6 +76,17 @@ null
 {"offset":0,"length":1,"string":"b","captures":[{"offset":0,"string":"","length":0,"name":"x"}]}
 {"offset":0,"length":0,"string":"","captures":[{"offset":0,"string":"","length":0,"name":"x"}]}
 
+# Oniguruma can report a capture whose start is past its end for a counted
+# repeat of a group that matches empty; it is an empty capture at the end
+"b", "xb" | match("(b*){2}b")
+null
+{"offset":0,"length":1,"string":"b","captures":[{"offset":0,"length":0,"string":"","name":null}]}
+{"offset":1,"length":1,"string":"b","captures":[{"offset":1,"length":0,"string":"","name":null}]}
+
+"b a" | gsub("(b*){2}[ab]"; "x")
+null
+"x x"
+
 #test builtin
 [test("( )*"; "gn")]
 "abc"
