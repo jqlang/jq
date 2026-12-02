@@ -2387,9 +2387,10 @@ sections:
 
           * `JOIN($idx; idx_expr)`:
 
-            This builtin joins the input `.` to the given index, applying
-            the given index expression to `.` to compute the index key.
-            The join operation is as described above.
+            This builtin joins each value in the input array or object to
+            the given index, applying `idx_expr` to each value to compute
+            its index key. It collects the resulting pairs in an array
+            and is equivalent to `[JOIN($idx; .[]; idx_expr)]`.
 
           * `IN(s)`:
 
@@ -2400,6 +2401,14 @@ sections:
 
             This builtin outputs `true` if any value in the source stream
             appears in the second stream, otherwise it outputs `false`.
+
+        examples:
+          - program: 'JOIN({"a": 1, "b": 2}; .)'
+            input: '["a", "b", "c"]'
+            output: ['[["a",1],["b",2],["c",null]]']
+          - program: 'JOIN({"a": 1, "b": 2}; .[]; .)'
+            input: '["a", "b", "c"]'
+            output: ['["a",1]', '["b",2]', '["c",null]']
 
       - title: "`builtins`"
         body: |

@@ -2602,7 +2602,7 @@ Same as \fBJOIN($idx; stream; idx_expr; \.)\fR\.
 \fBJOIN($idx; idx_expr)\fR:
 .
 .IP
-This builtin joins the input \fB\.\fR to the given index, applying the given index expression to \fB\.\fR to compute the index key\. The join operation is as described above\.
+This builtin joins each value in the input array or object to the given index, applying \fBidx_expr\fR to each value to compute its index key\. It collects the resulting pairs in an array and is equivalent to \fB[JOIN($idx; \.[]; idx_expr)]\fR\.
 .
 .TP
 \fBIN(s)\fR:
@@ -2613,8 +2613,26 @@ This builtin outputs \fBtrue\fR if \fB\.\fR appears in the given stream, otherwi
 .TP
 \fBIN(source; s)\fR:
 .
-.IP
+.P
 This builtin outputs \fBtrue\fR if any value in the source stream appears in the second stream, otherwise it outputs \fBfalse\fR\.
+.
+.IP "" 4
+.
+.nf
+
+jq \'JOIN({"a": 1, "b": 2}; \.)\'
+   ["a", "b", "c"]
+=> [["a",1],["b",2],["c",null]]
+
+jq \'JOIN({"a": 1, "b": 2}; \.[]; \.)\'
+   ["a", "b", "c"]
+=> ["a",1]
+   ["b",2]
+   ["c",null]
+.
+.fi
+.
+.IP "" 0
 .
 .SS "builtins"
 Returns a list of all builtin functions in the format \fBname/arity\fR\. Since functions with the same name but different arities are considered separate functions, \fBall/0\fR, \fBall/1\fR, and \fBall/2\fR would all be present in the list\.
