@@ -1105,4 +1105,18 @@ if $JQ -nf "$d/nul_modulemeta.jq" >/dev/null 2>/dev/null; then
   exit 1
 fi
 
+# --rawfile does not parse JSON, so its errors must not say "Bad JSON"
+if $VALGRIND $JQ -n --rawfile x "$d/does-not-exist" '$x' >/dev/null 2>$d/err; then
+  printf 'Error expected for --rawfile with a missing file\n' 1>&2
+  exit 1
+fi
+# MSYS/MinGW converts "$d/..." to a native Windows path when passing it to
+# jq.exe, so match on the file name rather than the full path.
+grep -q "^jq: Failed to read --rawfile x .*does-not-exist: " $d/err
+if $VALGRIND $JQ -n --slurpfile x "$d/does-not-exist" '$x' >/dev/null 2>$d/err; then
+  printf 'Error expected for --slurpfile with a missing file\n' 1>&2
+  exit 1
+fi
+grep -q "^jq: Bad JSON in --slurpfile x .*does-not-exist: " $d/err
+
 exit 0
