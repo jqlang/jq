@@ -1,6 +1,3 @@
-#if __SIZEOF_POINTER__==4
-# define _TIME_BITS 64
-#endif
 #ifndef __sun__
 # define _XOPEN_SOURCE
 # define _XOPEN_SOURCE_EXTENDED 1
@@ -10,6 +7,16 @@
 #endif
 #ifdef __OpenBSD__
 # define _BSD_SOURCE
+#endif
+/* On 32-bit platforms, use 64-bit time_t unless the build says otherwise.
+   glibc requires _FILE_OFFSET_BITS=64 with _TIME_BITS=64. */
+#if __SIZEOF_POINTER__==4
+# ifndef _FILE_OFFSET_BITS
+#  define _FILE_OFFSET_BITS 64
+# endif
+# if !defined(_TIME_BITS) && _FILE_OFFSET_BITS == 64
+#  define _TIME_BITS 64
+# endif
 #endif
 #include <sys/time.h>
 #include <stdlib.h>
