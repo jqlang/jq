@@ -11,6 +11,19 @@
 "ab"
 [{"offset":0,"length":0,"string":"","captures":[]},{"offset":1,"length":0,"string":"","captures":[]},{"offset":2,"length":0,"string":"","captures":[]}]
 
+# global zero-width matches must not land inside a multibyte character
+[match(""; "g") | .offset]
+"aé€🚀b"
+[0,1,2,3,4,5]
+
+gsub(""; "-")
+"aé"
+"-a-é-"
+
+[splits("")]
+"aé"
+["","a","é",""]
+
 [match("a"; "gi")]
 "āáàä"
 []
@@ -32,6 +45,16 @@
 [match(".+?\\b")]
 "ā two-codepoint grapheme"
 [{"offset": 0, "length": 2, "string": "ā", "captures":[]}]
+
+# captures may lie before the match (lookbehind) or after it (lookahead)
+[match("(?<=(é|🚀))b(?=(é?))"; "g") | [.offset, (.captures[] | .offset, .length)]]
+"ébé🚀bb"
+[[1,0,1,2,1],[4,3,1,5,0]]
+
+# offsets stay exact across many global matches
+"aé🚀" * 1000 | [match("é(🚀)"; "g") | .offset, .captures[0].offset] == [range(1000) | 3 * . + 1, 3 * . + 2]
+null
+true
 
 [match(["foo (?<bar123>bar)? foo", "ig"])]
 "foo bar foo foo  foo"

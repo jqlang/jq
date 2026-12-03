@@ -37,6 +37,8 @@ jobs:
             CC: aarch64-linux-gnu
           - arch: armel
             CC: arm-linux-gnueabi
+            # Ubuntu 26.04 has no crossbuild-essential-armel
+            packages: gcc-arm-linux-gnueabi libc6-dev-armel-cross
           - arch: armhf
             CC: arm-linux-gnueabihf
           - arch: i386
@@ -65,7 +67,8 @@ jobs:
             CC: riscv64-linux-gnu
           - arch: s390x
             CC: s390x-linux-gnu
-    runs-on: ${{ matrix.arch == 'i386' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
+    # Ubuntu 26.04 no longer ships the MIPS cross toolchains.
+    runs-on: ${{ startsWith(matrix.arch, 'mips') && 'ubuntu-24.04' || 'ubuntu-26.04' }}
     env:
       AR: ${{ matrix.CC }}-ar
       CHOST: ${{ matrix.CC }}
@@ -75,13 +78,14 @@ jobs:
       SUFFIX: linux-${{ matrix.arch }}
     steps:
       - name: Clone repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: true
       - name: Install packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y automake autoconf libtool crossbuild-essential-${{ matrix.arch }}
+          sudo apt-get install -y automake autoconf libtool \
+            ${{ matrix.packages || format('crossbuild-essential-{0}', matrix.arch) }}
       - name: Build
         run: |
           autoreconf -i
@@ -127,16 +131,16 @@ jobs:
           - arm64
         include:
           - arch: amd64
-            target: x86_64-apple-darwin
+            target: x86_64-apple-macos14
           - arch: arm64
-            target: arm64-apple-darwin
-    runs-on: macos-14
+            target: arm64-apple-macos14
+    runs-on: macos-15
     env:
       LDFLAGS: -dead_strip
       SUFFIX: macos-${{ matrix.arch }}
     steps:
       - name: Clone repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: true
       - name: Install packages
@@ -146,12 +150,12 @@ jobs:
           brew install autoconf automake libtool
       - name: Set CC
         run: |
-          echo "CC=clang -target ${{ matrix.target }}$(uname -r)" >> "$GITHUB_ENV"
+          echo "CC=clang -target ${{ matrix.target }}" >> "$GITHUB_ENV"
       - name: Build
         run: |
           autoreconf -i
           ./configure \
-            --host="${{ matrix.target }}$(uname -r)" \
+            --host="${{ matrix.target }}" \
             --disable-docs \
             --with-oniguruma=builtin \
             --disable-shared \
@@ -213,7 +217,7 @@ jobs:
         run: git config --system core.autocrlf false
         shell: bash
       - name: Clone repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: true
       - uses: msys2/setup-msys2@v2
@@ -266,7 +270,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Clone repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: true
       - name: Install packages
@@ -298,11 +302,12 @@ jobs:
       id-token: write
       contents: read
       attestations: write
+      artifact-metadata: write
       packages: write
     needs: linux
     steps:
       - name: Clone repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Download executables
         uses: actions/download-artifact@v8
         with:
@@ -372,33 +377,38 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+      artifact-metadata: write
       pull-requests: write
     environment: release
     needs: [linux, macos, windows, dist, docker]
     if: startsWith(github.ref, 'refs/tags/jq-')
     steps:
       - name: Clone repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Download artifacts
         uses: actions/download-artifact@v8
         with:
           pattern: jq-*
           merge-multiple: true
+      - name: Prepare release artifacts
+        run: |
+          cp jq-linux-amd64 jq-linux64
+          cp jq-macos-amd64 jq-osx-amd64
+          cp jq-windows-amd64.exe jq-win64.exe
+      - name: Generate signed attestations
+        id: attest
+        uses: actions/attest@v4
+        with:
+          subject-path: jq-*
       - name: Upload release
         env:
           TAG_NAME: ${{ github.ref_name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp jq-linux-amd64 jq-linux64
-          cp jq-macos-amd64 jq-osx-amd64
-          cp jq-windows-amd64.exe jq-win64.exe
+          mv "${{ steps.attest.outputs.bundle-path }}" jq-attestation.json
           sha256sum jq-* > sha256sum.txt
           gh release create "$TAG_NAME" --draft --title "jq ${TAG_NAME#jq-}" --generate-notes
           gh release upload "$TAG_NAME" --clobber jq-* sha256sum.txt
-      - name: Generate signed attestations
-        uses: actions/attest@v4
-        with:
-          subject-path: jq-*
       - name: Import GPG key
         uses: crazy-max/ghaction-import-gpg@v7
         with:

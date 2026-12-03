@@ -9,10 +9,10 @@ on:
 # we test other options for --with-oniguruma here.
 jobs:
   installed:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Clone repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Install packages
         run: |
           sudo apt-get update
@@ -42,10 +42,10 @@ jobs:
             tests/*.log
 
   disabled:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Clone repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Install packages
         run: |
           sudo apt-get update

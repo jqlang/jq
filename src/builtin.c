@@ -32,6 +32,7 @@
 #include "bytecode.h"
 #include "linker.h"
 #include "locfile.h"
+#include "iso8601.h"
 #include "jv_unicode.h"
 #include "jv_alloc.h"
 #include "jv_dtoa.h"
@@ -105,6 +106,13 @@ jv binop_plus(jv a, jv b) {
   }
 }
 
+// drem is an obsolete alias of remainder, and is missing from the static
+// libm of some platforms (e.g. i386 glibc 2.43), so use remainder instead
+#ifdef HAVE_REMAINDER
+#define HAVE_DREM 1
+#define drem remainder
+#endif
+
 #ifdef __APPLE__
 // macOS has a bunch of libm deprecation warnings, so let's clean those up
 #ifdef HAVE_TGAMMA
@@ -114,10 +122,6 @@ jv binop_plus(jv a, jv b) {
 #ifdef HAVE___EXP10
 #define HAVE_EXP10
 #define exp10 __exp10
-#endif
-#ifdef HAVE_REMAINDER
-#define HAVE_DREM
-#define drem remainder
 #endif
 
 // We replace significand with our own, since there's not a rename-replacement
@@ -235,9 +239,9 @@ static jv f_ ## name(jq_state *jq, jv input) { \
 #undef LIBM_DD
 #undef LIBM_DA
 
+#undef drem
 #ifdef __APPLE__
 #undef gamma
-#undef drem
 #undef significand
 #undef exp10
 #endif
@@ -297,7 +301,15 @@ jv binop_minus(jv a, jv b) {
     jv_array_foreach(a, i, x) {
       int include = 1;
       jv_array_foreach(b, j, y) {
-        if (jv_equal(jv_copy(x), y)) {
+        int equal = jv_equal(jv_copy(x), y);
+        if (equal < 0) {
+          jv_free(out);
+          jv_free(x);
+          jv_free(a);
+          jv_free(b);
+          return jv_invalid_with_msg(jv_string("Equality check too deep"));
+        }
+        if (equal) {
           include = 0;
           break;
         }
@@ -381,11 +393,17 @@ jv binop_mod(jv a, jv b) {
 #undef dtoi
 
 jv binop_equal(jv a, jv b) {
-  return jv_bool(jv_equal(a, b));
+  int r = jv_equal(a, b);
+  if (r < 0)
+    return jv_invalid_with_msg(jv_string("Equality check too deep"));
+  return jv_bool(r);
 }
 
 jv binop_notequal(jv a, jv b) {
-  return jv_bool(!jv_equal(a, b));
+  int r = jv_equal(a, b);
+  if (r < 0)
+    return jv_invalid_with_msg(jv_string("Equality check too deep"));
+  return jv_bool(!r);
 }
 
 enum cmp_op {
@@ -397,6 +415,8 @@ enum cmp_op {
 
 static jv order_cmp(jv a, jv b, enum cmp_op op) {
   int r = jv_cmp(a, b);
+  if (r == INT_MIN)
+    return jv_invalid_with_msg(jv_string("Comparison too deep"));
   return jv_bool((op == CMP_OP_LESS && r < 0) ||
                  (op == CMP_OP_LESSEQ && r <= 0) ||
                  (op == CMP_OP_GREATEREQ && r >= 0) ||
@@ -421,7 +441,10 @@ jv binop_greatereq(jv a, jv b) {
 
 static jv f_contains(jq_state *jq, jv a, jv b) {
   if (jv_get_kind(a) == jv_get_kind(b)) {
-    return jv_bool(jv_contains(a, b));
+    int r = jv_contains(a, b);
+    if (r < 0)
+      return jv_invalid_with_msg(jv_string("Containment check too deep"));
+    return jv_bool(r);
   } else {
     return type_error2(a, b, "cannot have their containment checked");
   }
@@ -539,8 +562,10 @@ static const unsigned char URI_UNRESERVED[128] = {
 
 static const unsigned char BASE64_ENCODE_TABLE[64 + 1] = CHARS_ALPHANUM "+/";
 static const unsigned char BASE64_INVALID_ENTRY = 0xFF;
-static const unsigned char BASE64_DECODE_TABLE[255] = {
-  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+static const unsigned char BASE64_DECODE_TABLE[256] = {
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
   62, // +
   0xFF, 0xFF, 0xFF,
   63, // /
@@ -551,7 +576,15 @@ static const unsigned char BASE64_DECODE_TABLE[255] = {
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, // A-Z
   0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
   26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,  // a-z
-  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
 };
 
 
@@ -865,6 +898,12 @@ static jv f_bsearch(jq_state *jq, jv input, jv target) {
   while (start < end) {
     int mid = start + (end - start) / 2;
     int result = jv_cmp(jv_copy(target), jv_array_get(jv_copy(input), mid));
+    if (result == INT_MIN) {
+      jv_free(answer);
+      jv_free(input);
+      jv_free(target);
+      return jv_invalid_with_msg(jv_string("Comparison too deep"));
+    }
     if (result == 0) {
       answer = jv_number(mid);
       break;
@@ -925,6 +964,23 @@ static int f_match_name_iter(const UChar* name, const UChar *name_end, int ngrou
   }
   *(jv *)arg = captures;
   return 0;
+}
+
+// Return the codepoint index of byte offset pos, walking from the previous
+// position (*cur, at codepoint *cur_idx) rather than from the start of the
+// string so that global matches stay linear. Captures can lie before the match
+// (lookbehind, \K) or after it (lookahead), so the cursor may move either way.
+static unsigned long f_match_index(const char *s, int pos, int *cur,
+    unsigned long *cur_idx) {
+  while (*cur < pos) {
+    *cur += jvp_utf8_decode_length(s[*cur]);
+    (*cur_idx)++;
+  }
+  while (*cur > pos) {
+    if ((s[--*cur] & 0xC0) != 0x80)
+      (*cur_idx)--;
+  }
+  return *cur_idx;
 }
 
 static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
@@ -1012,6 +1068,8 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
   const UChar* start = (const UChar*)jv_string_value(input);
   const unsigned long length = jv_string_length_bytes(jv_copy(input));
   const UChar* end = start + length;
+  int cur = 0;
+  unsigned long cur_idx = 0;
   region = onig_region_new();
   do {
     onigret = onig_search(reg,
@@ -1026,11 +1084,7 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
 
       // Zero-width match
       if (region->end[0] == region->beg[0]) {
-        unsigned long idx;
-        const char *fr = (const char*)input_string;
-        for (idx = 0; fr < input_string+region->beg[0]; idx++) {
-          fr += jvp_utf8_decode_length(*fr);
-        }
+        unsigned long idx = f_match_index(input_string, region->beg[0], &cur, &cur_idx);
         jv match = jv_object_set(jv_object(), jv_string("offset"), jv_number(idx));
         match = jv_object_set(match, jv_string("length"), jv_number(0));
         match = jv_object_set(match, jv_string("string"), jv_string(""));
@@ -1051,19 +1105,19 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
         onig_foreach_name(reg, f_match_name_iter, &captures);
         match = jv_object_set(match, jv_string("captures"), captures);
         result = jv_array_append(result, match);
-        // ensure '"qux" | match("(?=u)"; "g")' matches just once
-        start = (const UChar*)(input_string+region->end[0]+1);
+        // ensure '"qux" | match("(?=u)"; "g")' matches just once; advance the
+        // search start past the whole codepoint, not a single byte, so we don't
+        // land in the middle of a multibyte character (which would yield a
+        // spurious duplicate match at the same offset).
+        start = (const UChar*)(input_string + region->end[0] +
+            ((size_t)region->end[0] < length
+                 ? jvp_utf8_decode_length(input_string[region->end[0]])
+                 : 1));
         continue;
       }
 
-      unsigned long idx;
-      unsigned long len;
-      const char *fr = (const char*)input_string;
-
-      for (idx = len = 0; fr < input_string+region->end[0]; len++) {
-        if (fr == input_string+region->beg[0]) idx = len, len=0;
-        fr += jvp_utf8_decode_length(*fr);
-      }
+      unsigned long idx = f_match_index(input_string, region->beg[0], &cur, &cur_idx);
+      unsigned long len = f_match_index(input_string, region->end[0], &cur, &cur_idx) - idx;
 
       jv match = jv_object_set(jv_object(), jv_string("offset"), jv_number(idx));
 
@@ -1080,10 +1134,7 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
             cap = jv_object_set(jv_object(), jv_string("offset"), jv_number(-1));
             cap = jv_object_set(cap, jv_string("string"), jv_null());
           } else {
-            fr = input_string;
-            for (idx = 0; fr < input_string+region->beg[i]; idx++) {
-              fr += jvp_utf8_decode_length(*fr);
-            }
+            idx = f_match_index(input_string, region->beg[i], &cur, &cur_idx);
             cap = jv_object_set(jv_object(), jv_string("offset"), jv_number(idx));
             cap = jv_object_set(cap, jv_string("string"), jv_string(""));
           }
@@ -1092,11 +1143,8 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
           captures = jv_array_append(captures, cap);
           continue;
         }
-        fr = input_string;
-        for (idx = len = 0; fr < input_string+region->end[i]; len++) {
-          if (fr == input_string+region->beg[i]) idx = len, len=0;
-          fr += jvp_utf8_decode_length(*fr);
-        }
+        idx = f_match_index(input_string, region->beg[i], &cur, &cur_idx);
+        len = f_match_index(input_string, region->end[i], &cur, &cur_idx) - idx;
 
         blen = region->end[i]-region->beg[i];
         jv cap = jv_object_set(jv_object(), jv_string("offset"), jv_number(idx));
@@ -1156,6 +1204,14 @@ static jv minmax_by(jv values, jv keys, int is_min) {
   for (int i=1; i<jv_array_length(jv_copy(values)); i++) {
     jv item = jv_array_get(jv_copy(keys), i);
     int cmp = jv_cmp(jv_copy(item), jv_copy(retkey));
+    if (cmp == INT_MIN) {
+      jv_free(item);
+      jv_free(values);
+      jv_free(keys);
+      jv_free(retkey);
+      jv_free(ret);
+      return jv_invalid_with_msg(jv_string("Comparison too deep"));
+    }
     if ((cmp < 0) == (is_min == 1)) {
       jv_free(retkey);
       retkey = item;
@@ -1305,7 +1361,45 @@ static jv f_string_explode(jq_state *jq, jv a) {
   return jv_string_explode(a);
 }
 
+// Only the letters from..to change case. Bytes of multibyte UTF-8 sequences
+// are all >= 0x80, so they are copied unchanged.
+static void ascii_case_copy(char *dst, const char *src, int len, char from,
+                            char to) {
+  for (int i = 0; i < len; i++) {
+    char c = src[i];
+    dst[i] = (c >= from && c <= to) ? c ^ 0x20 : c; // flip case: 'A' <-> 'a'
+  }
+}
+
+static jv ascii_case(jv input, char from, char to, const char *errmsg) {
+  if (jv_get_kind(input) != JV_KIND_STRING)
+    return ret_error(input, jv_string(errmsg));
+  int len = jv_string_length_bytes(jv_copy(input));
+  char *result = jv_mem_alloc((size_t)len + 1);
+  ascii_case_copy(result, jv_string_value(input), len, from, to);
+  jv ret = jv_string_sized(result, len);
+  free(result);
+  jv_free(input);
+  return ret;
+}
+
+static jv f_ascii_downcase(jq_state *jq, jv input) {
+  return ascii_case(input, 'A', 'Z', "ascii_downcase input must be a string");
+}
+
+static jv f_ascii_upcase(jq_state *jq, jv input) {
+  return ascii_case(input, 'a', 'z', "ascii_upcase input must be a string");
+}
+
 static jv f_string_indexes(jq_state *jq, jv a, jv b) {
+  if (jv_get_kind(a) != JV_KIND_STRING) {
+    jv_free(b);
+    return type_error(a, "cannot be searched, as it is not a string");
+  }
+  if (jv_get_kind(b) != JV_KIND_STRING) {
+    jv_free(a);
+    return type_error(b, "is not a string");
+  }
   return jv_string_indexes(a, b);
 }
 
@@ -1383,6 +1477,7 @@ static jv f_string_implode(jq_state *jq, jv a) {
     if (nv < 0 || nv > 0x10FFFF || (nv >= 0xD800 && nv <= 0xDFFF))
       nv = 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
     s = jv_string_append_codepoint(s, nv);
+    if (!jv_is_valid(s)) break;
   }
 
   jv_free(a);
@@ -1480,20 +1575,23 @@ static int setenv(const char *var, const char *val, int ovr)
  * Our wrapper tries to use timegm() if available, or mktime() and
  * correct for its side-effects if possible.
  *
- * Returns (time_t)-2 if mktime()'s side-effects cannot be corrected.
+ * Returns (time_t)-1 on failure, which is also the valid result for
+ * 1969-12-31T23:59:59Z. Tell them apart by tm_wday, which is set to -1 here
+ * and overwritten by the conversion only on success.
  */
 static time_t my_mktime(struct tm *tm) {
+  tm->tm_wday = -1;
 #ifdef HAVE_TIMEGM
   return timegm(tm);
 #elif HAVE_TM_TM_GMT_OFF
 
   time_t t = mktime(tm);
-  if (t == (time_t)-1)
+  if (t == (time_t)-1 && tm->tm_wday == -1)
     return t;
   return t + tm->tm_gmtoff;
 #elif HAVE_TM___TM_GMT_OFF
   time_t t = mktime(tm);
-  if (t == (time_t)-1)
+  if (t == (time_t)-1 && tm->tm_wday == -1)
     return t;
   return t + tm->__tm_gmtoff;
 #elif WIN32
@@ -1519,16 +1617,15 @@ static void set_tm_wday(struct tm *tm) {
    * https://en.wikipedia.org/wiki/Determination_of_the_day_of_the_week#Gauss.27s_algorithm
    * https://cs.uwaterloo.ca/~alopez-o/math-faq/node73.html
    *
-   * Tested with dates from 1900-01-01 through 2100-01-01.  This
-   * algorithm produces the wrong day-of-the-week number for dates in
-   * the range 1900-01-01..1900-02-28, and for 2100-01-01..2100-02-28.
-   * Since this is only needed on OS X and *BSD, we might just document
-   * this.
+   * Tested against gmtime() for every date from 1600-01-01 through
+   * 2400-12-31.
    */
   int century = (1900 + tm->tm_year) / 100;
   int year = (1900 + tm->tm_year) % 100;
-  if (tm->tm_mon < 2)
-    year--;
+  if (tm->tm_mon < 2 && --year < 0) {
+    year += 100;
+    century--;
+  }
   /*
    * The month value in the wday computation below is shifted so that
    * March is 1, April is 2, .., January is 11, and February is 12.
@@ -1541,7 +1638,10 @@ static void set_tm_wday(struct tm *tm) {
   if (wday < 0)
     wday += 7;
 #if 0
-  /* See commentary above */
+  /*
+   * Off: the bundled strptime() can leave a wrong weekday here, and %a
+   * or %u can name one that does not match the date.
+   */
   assert(wday == tm->tm_wday || tm->tm_wday == 8);
 #endif
   tm->tm_wday = wday;
@@ -1577,6 +1677,7 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
 
   struct tm tm;
   memset(&tm, 0, sizeof(tm));
+  tm.tm_mday = 1; // a format without a day of the month means the 1st
   tm.tm_wday = 8; // sentinel
   tm.tm_yday = 367; // sentinel
 
@@ -1609,6 +1710,8 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
   set_tm_yday(&tm);
 #elif defined(WIN32) || !defined(HAVE_STRPTIME)
   set_tm_wday(&tm);
+  if (tm.tm_yday == 367)
+    set_tm_yday(&tm);
 #else
   if (tm.tm_wday == 8 && tm.tm_mday != 0 && tm.tm_mon >= 0 && tm.tm_mon <= 11)
     set_tm_wday(&tm);
@@ -1620,6 +1723,17 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
     r = jv_array_append(r, jv_string(end));
   jv_free(a); // must come after `*end` because `end` is a pointer into `a`'s string
   return r;
+}
+
+static jv f_fromdateiso8601(jq_state *jq, jv a) {
+  if (jv_get_kind(a) != JV_KIND_STRING)
+    return ret_error(a, jv_string("fromdateiso8601 requires string inputs"));
+  double t;
+  if (!iso8601_parse(jv_string_value(a), jv_string_length_bytes(jv_copy(a)), &t))
+    return ret_error(a, jv_string_fmt("date \"%s\" is not a valid ISO 8601 datetime",
+                                      jv_string_value(a)));
+  jv_free(a);
+  return jv_number(t);
 }
 
 static int jv2tm(jv a, struct tm *tm, int localtime) {
@@ -1685,10 +1799,8 @@ static jv f_mktime(jq_state *jq, jv a) {
   if (!jv2tm(a, &tm, 0))
     return jv_invalid_with_msg(jv_string("mktime requires parsed datetime inputs"));
   time_t t = my_mktime(&tm);
-  if (t == (time_t)-1)
+  if (t == (time_t)-1 && tm.tm_wday == -1)
     return jv_invalid_with_msg(jv_string("invalid gmtime representation"));
-  if (t == (time_t)-2)
-    return jv_invalid_with_msg(jv_string("mktime not supported on this platform"));
   return jv_number(t);
 }
 
@@ -1699,7 +1811,7 @@ static jv f_gmtime(jq_state *jq, jv a) {
   struct tm tm, *tmp;
   memset(&tm, 0, sizeof(tm));
   double fsecs = jv_number_value(a);
-  time_t secs = fsecs;
+  time_t secs = floor(fsecs);
   jv_free(a);
   tmp = gmtime_r(&secs, &tm);
   if (tmp == NULL)
@@ -1713,7 +1825,7 @@ static jv f_gmtime(jq_state *jq, jv a) {
   struct tm tm, *tmp;
   memset(&tm, 0, sizeof(tm));
   double fsecs = jv_number_value(a);
-  time_t secs = fsecs;
+  time_t secs = floor(fsecs);
   jv_free(a);
   tmp = gmtime(&secs);
   if (tmp == NULL)
@@ -1734,7 +1846,7 @@ static jv f_localtime(jq_state *jq, jv a) {
   struct tm tm, *tmp;
   memset(&tm, 0, sizeof(tm));
   double fsecs = jv_number_value(a);
-  time_t secs = fsecs;
+  time_t secs = floor(fsecs);
   jv_free(a);
   tmp = localtime_r(&secs, &tm);
   if (tmp == NULL)
@@ -1748,7 +1860,7 @@ static jv f_localtime(jq_state *jq, jv a) {
   struct tm tm, *tmp;
   memset(&tm, 0, sizeof(tm));
   double fsecs = jv_number_value(a);
-  time_t secs = fsecs;
+  time_t secs = floor(fsecs);
   jv_free(a);
   tmp = localtime(&secs);
   if (tmp == NULL)
@@ -1779,19 +1891,32 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
   if (!jv2tm(a, &tm, 0))
     return ret_error(b, jv_string("strftime/1 requires parsed datetime inputs"));
 
+  /* Prepend a character so that strftime() returning 0 means the result
+   * did not fit, even if the format expands to nothing; it is trimmed below. */
+  b = jv_string_concat(jv_string(" "), b);
   const char *fmt = jv_string_value(b);
-  int fmt_not_empty = *fmt != '\0';
   size_t max_size = strlen(fmt) + 100;
   char *buf = jv_mem_alloc(max_size);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__sun)
   /* Apple Libc (as of version 1669.40.2) contains a bug which causes it to
    * ignore the `tm.tm_gmtoff` in favor of the global timezone. To print the
    * proper timezone offset we temporarily switch the TZ to UTC. */
   char *tz = (tz = getenv("TZ")) != NULL ? strdup(tz) : NULL;
   setenv("TZ", "UTC", 1);
 #endif
+#if defined(__sun)
+  /* Solaris moreover needs call to tzset to take the changed environment into
+   * account ... */
+  tzset();
+#endif
+#ifdef __NetBSD__
+  timezone_t tz_utc = tzalloc("UTC");
+  size_t n = strftime_z(tz_utc, buf, max_size, fmt, &tm);
+  tzfree(tz_utc);
+#else
   size_t n = strftime(buf, max_size, fmt, &tm);
-#ifdef __APPLE__
+#endif
+#if defined(__APPLE__) || defined(__sun)
   if (tz) {
     setenv("TZ", tz, 1);
     free(tz);
@@ -1799,13 +1924,15 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
     unsetenv("TZ");
   }
 #endif
+#if defined(__sun)
+  tzset();
+#endif
   jv_free(b);
-  /* POSIX doesn't provide errno values for strftime() failures; weird */
-  if ((n == 0 && fmt_not_empty) || n > max_size) {
+  if (n == 0 || n > max_size) {
     free(buf);
-    return jv_invalid_with_msg(jv_string("strftime/1: unknown system failure"));
+    return jv_invalid_with_msg(jv_string("strftime/1: result too long"));
   }
-  jv ret = jv_string_sized(buf, n);
+  jv ret = jv_string_sized(buf + 1, n - 1);
   free(buf);
   return ret;
 }
@@ -1833,18 +1960,19 @@ static jv f_strflocaltime(jq_state *jq, jv a, jv b) {
   struct tm tm;
   if (!jv2tm(a, &tm, 1))
     return ret_error(b, jv_string("strflocaltime/1 requires parsed datetime inputs"));
+  /* Prepend a character so that strftime() returning 0 means the result
+   * did not fit, even if the format expands to nothing; it is trimmed below. */
+  b = jv_string_concat(jv_string(" "), b);
   const char *fmt = jv_string_value(b);
-  int fmt_not_empty = *fmt != '\0';
   size_t max_size = strlen(fmt) + 100;
   char *buf = jv_mem_alloc(max_size);
   size_t n = strftime(buf, max_size, fmt, &tm);
   jv_free(b);
-  /* POSIX doesn't provide errno values for strftime() failures; weird */
-  if ((n == 0 && fmt_not_empty) || n > max_size) {
+  if (n == 0 || n > max_size) {
     free(buf);
-    return jv_invalid_with_msg(jv_string("strflocaltime/1: unknown system failure"));
+    return jv_invalid_with_msg(jv_string("strflocaltime/1: result too long"));
   }
-  jv ret = jv_string_sized(buf, n);
+  jv ret = jv_string_sized(buf + 1, n - 1);
   free(buf);
   return ret;
 }
@@ -1929,6 +2057,8 @@ BINOPS
   CFUNC(f_string_split, "split", 2),
   CFUNC(f_string_explode, "explode", 1),
   CFUNC(f_string_implode, "implode", 1),
+  CFUNC(f_ascii_downcase, "ascii_downcase", 1),
+  CFUNC(f_ascii_upcase, "ascii_upcase", 1),
   CFUNC(f_string_indexes, "_strindices", 2),
   CFUNC(f_string_trim, "trim", 1),
   CFUNC(f_string_ltrim, "ltrim", 1),
@@ -1969,6 +2099,7 @@ BINOPS
   CFUNC(f_input, "input", 1),
   CFUNC(f_debug, "debug", 1),
   CFUNC(f_stderr, "stderr", 1),
+  CFUNC(f_fromdateiso8601, "fromdateiso8601", 1),
   CFUNC(f_strptime, "strptime", 2),
   CFUNC(f_strftime, "strftime", 2),
   CFUNC(f_strflocaltime, "strflocaltime", 2),
@@ -2045,21 +2176,19 @@ static block bind_bytecoded_builtins(block b) {
     }
   }
   {
-    // Note that we can now define `range` as a jq-coded function
     block rangevar = gen_op_var_fresh(STOREV, "rangevar");
-    block rangestart = gen_op_var_fresh(STOREV, "rangestart");
-    block range = BLOCK(gen_op_simple(DUP),
-                        gen_call("start", gen_noop()),
-                        rangestart,
-                        gen_call("end", gen_noop()),
-                        gen_op_simple(DUP),
-                        gen_op_bound(LOADV, rangestart),
-                        // Reset rangevar for every value generated by "end"
-                        rangevar,
-                        gen_op_bound(RANGE, rangevar));
-    builtins = BLOCK(builtins, gen_function("range",
-                                            BLOCK(gen_param("start"), gen_param("end")),
-                                            range));
+    builtins = BLOCK(builtins,
+        gen_function("range",
+                     BLOCK(gen_param_regular("start"),
+                           gen_param_regular("end"),
+                           gen_param_regular("step")),
+                     BLOCK(gen_op_unbound(LOADV, "step"),
+                           gen_op_simple(DUP),
+                           gen_op_unbound(LOADV, "end"),
+                           gen_op_simple(DUP),
+                           gen_op_unbound(LOADV, "start"),
+                           rangevar,
+                           gen_op_bound(RANGE, rangevar))));
   }
   return BLOCK(builtins, b);
 }
