@@ -964,9 +964,8 @@ static int f_match_name_iter(const UChar* name, const UChar *name_end, int ngrou
 
 // Return the codepoint index of byte offset pos, walking from the previous
 // position (*cur, at codepoint *cur_idx) rather than from the start of the
-// string so that global matches stay linear. Captures start before the end of
-// the match (and lookbehind captures before its start), so the cursor may need
-// to walk back.
+// string so that global matches stay linear. Captures can lie before the match
+// (lookbehind, \K) or after it (lookahead), so the cursor may move either way.
 static unsigned long f_match_index(const char *s, int pos, int *cur,
     unsigned long *cur_idx) {
   while (*cur < pos) {
