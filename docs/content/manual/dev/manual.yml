@@ -1523,8 +1523,9 @@ sections:
           if its input is infinite.  The `isnan` builtin returns `true`
           if its input is a NaN.  The `infinite` builtin returns a
           positive infinite value.  The `nan` builtin returns a NaN.
-          The `isnormal` builtin returns true if its input is a normal
-          number.
+          The `isfinite` builtin returns `true` if its input is a number
+          that is neither infinite nor a NaN.  The `isnormal` builtin
+          returns true if its input is a normal number.
 
           Note that division by zero raises an error.
 
