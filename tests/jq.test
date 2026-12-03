@@ -734,6 +734,10 @@ false
 null
 [true, true, false, false, false]
 
+[0, 1, nan, infinite, -infinite] | [.[] | finites]
+null
+[0, 1]
+
 1 + tonumber + ("10" | tonumber)
 4
 15

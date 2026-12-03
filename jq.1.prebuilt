@@ -1630,7 +1630,7 @@ jq \'map(type)\'
 .IP "" 0
 .
 .SS "infinite, nan, isinfinite, isnan, isfinite, isnormal"
-Some arithmetic operations can yield infinities and "not a number" (NaN) values\. The \fBisinfinite\fR builtin returns \fBtrue\fR if its input is infinite\. The \fBisnan\fR builtin returns \fBtrue\fR if its input is a NaN\. The \fBinfinite\fR builtin returns a positive infinite value\. The \fBnan\fR builtin returns a NaN\. The \fBisnormal\fR builtin returns true if its input is a normal number\.
+Some arithmetic operations can yield infinities and "not a number" (NaN) values\. The \fBisinfinite\fR builtin returns \fBtrue\fR if its input is infinite\. The \fBisnan\fR builtin returns \fBtrue\fR if its input is a NaN\. The \fBinfinite\fR builtin returns a positive infinite value\. The \fBnan\fR builtin returns a NaN\. The \fBisfinite\fR builtin returns \fBtrue\fR if its input is a number that is neither infinite nor a NaN\. The \fBisnormal\fR builtin returns true if its input is a normal number\.
 .
 .P
 Note that division by zero raises an error\.
