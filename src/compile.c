@@ -832,7 +832,12 @@ static block bind_alternation_matchers(block matchers, block body) {
 
 block gen_reduce(block source, block matcher, block init, block body) {
   block res_var = gen_op_var_fresh(STOREV, "reduce");
-  block loop = BLOCK(gen_op_simple(DUPN),
+  // Keep the input in a variable rather than in a stack slot saved by the
+  // FORK, so that it is not referenced while `body` updates the accumulator,
+  // and leave the slot below `init` intact for `init` to backtrack (#3227).
+  block input_var = gen_op_var_fresh(STOREV, "reduce_input");
+  block loop = BLOCK(gen_op_bound(LOADVN, input_var),
+                     gen_op_simple(DUP),
                      source,
                      bind_alternation_matchers(matcher,
                                   BLOCK(gen_op_bound(LOADVN, res_var),
@@ -842,6 +847,8 @@ block gen_reduce(block source, block matcher, block init, block body) {
   return BLOCK(gen_op_simple(DUP),
                init,
                res_var,
+               gen_op_simple(DUP),
+               input_var,
                gen_op_target(FORK, loop),
                loop,
                gen_op_bound(LOADVN, res_var));
@@ -1305,12 +1312,18 @@ static int compile(struct bytecode* bc, block b, struct locfile* lf, jv args, jv
     bc->nsubfunctions = 0;
     bc->subfunctions = 0;
   }
+  if (errors) {
+    bc->code = 0;
+    bc->constants = jv_invalid();
+    block_free(b);
+    return errors;
+  }
   uint16_t* code = jv_mem_calloc(bc->codelen, sizeof(uint16_t));
   bc->code = code;
   pos = 0;
   jv constant_pool = jv_array();
   int maxvar = -1;
-  if (!errors) for (inst* curr = b.first; curr; curr = curr->next) {
+  for (inst* curr = b.first; curr; curr = curr->next) {
     const struct opcode_description* op = opcode_describe(curr->op);
     if (op->length == 0)
       continue;
