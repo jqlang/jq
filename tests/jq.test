@@ -2944,3 +2944,20 @@ null
 try ((reduce range(10001) as $_ ({}; {a: .})) as $x | [$x, $x] | unique) catch .
 null
 "Comparison too deep"
+# A not-a-number bound compares neither above nor below the value, so no
+# iteration of the range can be produced. It used to run forever.
+[[nan,2],[nan,1]] | sort | map(.[1])
+null
+[1,2]
+
+range(1; nan; -1)
+null
+
+range(nan; 5; 1)
+null
+
+range(0; 3; nan)
+null
+
+range(3; 0; nan)
+null
