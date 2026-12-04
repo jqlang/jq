@@ -1,4 +1,6 @@
 #include <assert.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -739,6 +741,29 @@ static void jv_test(void) {
     assert(jv_string_length_bytes(jv_copy(str)) == sizeof(big) - 1);
     assert(!strcmp(big, jv_string_value(str)));
     jv_free(str);
+
+    for (int len = 1023; len <= 1025; len++) {
+      jv b = jv_string_fmt("%.*s", len, big);
+      assert(jv_string_length_bytes(jv_copy(b)) == len);
+      jv_free(b);
+    }
+
+    volatile int huge_width = INT_MAX - 1;
+    errno = ENOENT;
+    jv too_long = jv_string_fmt("%*s", huge_width, "");
+    assert(errno == ENOENT);
+    assert(!jv_is_valid(too_long));
+    assert(jv_equal(jq_format_error(jv_copy(too_long)),
+                    jv_string("jq: error: String too long")));
+    assert(jv_equal(jv_invalid_get_msg(too_long), jv_string("String too long")));
+
+#ifdef EOVERFLOW
+    errno = EOVERFLOW;
+    jv err_eoverflow = jv_string_fmt("%s", big);
+    assert(errno == EOVERFLOW);
+    assert(jv_string_length_bytes(jv_copy(err_eoverflow)) == sizeof(big) - 1);
+    jv_free(err_eoverflow);
+#endif
   }
 
   /// Objects
