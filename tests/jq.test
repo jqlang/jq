@@ -102,6 +102,14 @@ map(@base64d)
 "%CE%BC"
 "\u03bc"
 
+map(@uri)
+["", "abc-_.~09AZ", "a b/c\u03bc~"]
+["","abc-_.~09AZ","a%20b%2Fc%CE%BC~"]
+
+map(@uri | @urid)
+["", "abc-_.~09AZ", "a b/c\u03bc~"]
+["","abc-_.~09AZ","a b/c\u03bc~"]
+
 @html "<b>\(.)</b>"
 "<script>hax</script>"
 "<b>&lt;script&gt;hax&lt;/script&gt;</b>"
@@ -1992,6 +2000,14 @@ try ["OK", strftime([])] catch ["KO", .]
 try ["OK", strflocaltime({})] catch ["KO", .]
 0
 ["KO","strflocaltime/1 requires a string format"]
+
+try strftime("%Y" * 60) catch .
+0
+"strftime/1: result too long"
+
+try strflocaltime("%Y" * 60) catch .
+0
+"strflocaltime/1: result too long"
 
 [strftime("", " %Y ")]
 0
