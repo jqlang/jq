@@ -710,6 +710,16 @@ true
 true
 true
 
+# #2968
+1e999999999 > 1e-1147483645
+null
+true
+
+1e-1147483645, 1e-1147483646
+null
+1E-1147483645
+0E-1147483645
+
 25 % 7
 null
 4
@@ -725,6 +735,18 @@ null
 [nan % 1, 1 % nan | isnan]
 null
 [true,true]
+
+nan|isfinite
+null
+false
+
+[0, 1, nan, infinite, -infinite] | map(isfinite)
+null
+[true, true, false, false, false]
+
+[0, 1, nan, infinite, -infinite] | [.[] | finites]
+null
+[0, 1]
 
 1 + tonumber + ("10" | tonumber)
 4
@@ -1073,6 +1095,14 @@ null
 [4]
 [5]
 6
+
+label $out | . as [$a] ?// $b | {$a, $b}, break $out
+[7]
+{"a":7,"b":null}
+
+[first((. as [$a] ?// $b | {$a, $b})?)]
+[7]
+[{"a":7,"b":null}]
 
 . as $dot|any($dot[];not)
 [1,2,3,4,true,false,1,2,3,4,5]
@@ -1951,6 +1981,20 @@ gmtime[5]
 1425599507.25
 47.25
 
+# Invalid timestamp conversions must be catchable, including through formatters.
+[(1e20, -1e20, infinite, -infinite, nan, 9223372036854775808, 18446744073709551616, -18446744073709551616) | (try gmtime catch ., try localtime catch ., try strftime("%Y") catch ., try strflocaltime("%Y") catch .)] | length == 32 and all(. == "error converting number of seconds since epoch to datetime")
+null
+true
+
+# Input is a timestamp half a second before the epoch. gmtime returns
+# [year, month(0-based), day, hour, minute, seconds], so this is
+# Dec 31 1969 23:59:59.5: floor-based conversion plus fractional seconds.
+# (Skip weekday/year-day: Windows CRT gmtime computes them wrong for
+# negative time_t.)
+gmtime | .[0:6]
+-0.5
+[1969,11,31,23,59,59.5]
+
 # test invalid tm input
 try strftime("%Y-%m-%dT%H:%M:%SZ") catch .
 ["a",1,2,3,4,5,6,7]
@@ -2794,6 +2838,12 @@ try ["OK", setpath([[1]]; 1)] catch ["KO", .]
 null
 0
 1
+
+# regression test for #3227 (reduce, non-empty source)
+reduce .[] as $x (0, 10; . + $x)
+[1, 2]
+3
+13
 
 # regression test for #3227 (foreach)
 foreach .[] as $x (0, 1; . + $x)

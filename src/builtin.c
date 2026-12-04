@@ -1,6 +1,3 @@
-#if __SIZEOF_POINTER__==4
-# define _TIME_BITS 64
-#endif
 #ifndef __sun__
 # define _XOPEN_SOURCE
 # define _XOPEN_SOURCE_EXTENDED 1
@@ -10,6 +7,16 @@
 #endif
 #ifdef __OpenBSD__
 # define _BSD_SOURCE
+#endif
+/* On 32-bit platforms, use 64-bit time_t unless the build says otherwise.
+   glibc requires _FILE_OFFSET_BITS=64 with _TIME_BITS=64. */
+#if __SIZEOF_POINTER__==4
+# ifndef _FILE_OFFSET_BITS
+#  define _FILE_OFFSET_BITS 64
+# endif
+# if !defined(_TIME_BITS) && _FILE_OFFSET_BITS == 64
+#  define _TIME_BITS 64
+# endif
 #endif
 #include <sys/time.h>
 #include <stdlib.h>
@@ -966,6 +973,23 @@ static int f_match_name_iter(const UChar* name, const UChar *name_end, int ngrou
   return 0;
 }
 
+// Return the codepoint index of byte offset pos, walking from the previous
+// position (*cur, at codepoint *cur_idx) rather than from the start of the
+// string so that global matches stay linear. Captures can lie before the match
+// (lookbehind, \K) or after it (lookahead), so the cursor may move either way.
+static unsigned long f_match_index(const char *s, int pos, int *cur,
+    unsigned long *cur_idx) {
+  while (*cur < pos) {
+    *cur += jvp_utf8_decode_length(s[*cur]);
+    (*cur_idx)++;
+  }
+  while (*cur > pos) {
+    if ((s[--*cur] & 0xC0) != 0x80)
+      (*cur_idx)--;
+  }
+  return *cur_idx;
+}
+
 static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
   int test = jv_equal(testmode, jv_true());
   jv result;
@@ -1051,6 +1075,8 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
   const UChar* start = (const UChar*)jv_string_value(input);
   const unsigned long length = jv_string_length_bytes(jv_copy(input));
   const UChar* end = start + length;
+  int cur = 0;
+  unsigned long cur_idx = 0;
   region = onig_region_new();
   do {
     onigret = onig_search(reg,
@@ -1065,11 +1091,7 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
 
       // Zero-width match
       if (region->end[0] == region->beg[0]) {
-        unsigned long idx;
-        const char *fr = (const char*)input_string;
-        for (idx = 0; fr < input_string+region->beg[0]; idx++) {
-          fr += jvp_utf8_decode_length(*fr);
-        }
+        unsigned long idx = f_match_index(input_string, region->beg[0], &cur, &cur_idx);
         jv match = jv_object_set(jv_object(), jv_string("offset"), jv_number(idx));
         match = jv_object_set(match, jv_string("length"), jv_number(0));
         match = jv_object_set(match, jv_string("string"), jv_string(""));
@@ -1101,14 +1123,8 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
         continue;
       }
 
-      unsigned long idx;
-      unsigned long len;
-      const char *fr = (const char*)input_string;
-
-      for (idx = len = 0; fr < input_string+region->end[0]; len++) {
-        if (fr == input_string+region->beg[0]) idx = len, len=0;
-        fr += jvp_utf8_decode_length(*fr);
-      }
+      unsigned long idx = f_match_index(input_string, region->beg[0], &cur, &cur_idx);
+      unsigned long len = f_match_index(input_string, region->end[0], &cur, &cur_idx) - idx;
 
       jv match = jv_object_set(jv_object(), jv_string("offset"), jv_number(idx));
 
@@ -1125,10 +1141,7 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
             cap = jv_object_set(jv_object(), jv_string("offset"), jv_number(-1));
             cap = jv_object_set(cap, jv_string("string"), jv_null());
           } else {
-            fr = input_string;
-            for (idx = 0; fr < input_string+region->beg[i]; idx++) {
-              fr += jvp_utf8_decode_length(*fr);
-            }
+            idx = f_match_index(input_string, region->beg[i], &cur, &cur_idx);
             cap = jv_object_set(jv_object(), jv_string("offset"), jv_number(idx));
             cap = jv_object_set(cap, jv_string("string"), jv_string(""));
           }
@@ -1137,11 +1150,8 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
           captures = jv_array_append(captures, cap);
           continue;
         }
-        fr = input_string;
-        for (idx = len = 0; fr < input_string+region->end[i]; len++) {
-          if (fr == input_string+region->beg[i]) idx = len, len=0;
-          fr += jvp_utf8_decode_length(*fr);
-        }
+        idx = f_match_index(input_string, region->beg[i], &cur, &cur_idx);
+        len = f_match_index(input_string, region->end[i], &cur, &cur_idx) - idx;
 
         blen = region->end[i]-region->beg[i];
         jv cap = jv_object_set(jv_object(), jv_string("offset"), jv_number(idx));
@@ -1801,6 +1811,17 @@ static jv f_mktime(jq_state *jq, jv a) {
   return jv_number(t);
 }
 
+static int seconds_to_time_t(double seconds, time_t *result) {
+  int is_signed = (time_t)-1 < (time_t)0;
+  double limit = ldexp(1.0, sizeof(time_t) * CHAR_BIT - is_signed);
+  double whole_seconds = floor(seconds);
+  if (!isfinite(whole_seconds) || whole_seconds < (is_signed ? -limit : 0) ||
+      whole_seconds >= limit)
+    return 0;
+  *result = (time_t)whole_seconds;
+  return 1;
+}
+
 #ifdef HAVE_GMTIME_R
 static jv f_gmtime(jq_state *jq, jv a) {
   if (jv_get_kind(a) != JV_KIND_NUMBER)
@@ -1808,7 +1829,9 @@ static jv f_gmtime(jq_state *jq, jv a) {
   struct tm tm, *tmp;
   memset(&tm, 0, sizeof(tm));
   double fsecs = jv_number_value(a);
-  time_t secs = floor(fsecs);
+  time_t secs;
+  if (!seconds_to_time_t(fsecs, &secs))
+    return ret_error(a, jv_string("error converting number of seconds since epoch to datetime"));
   jv_free(a);
   tmp = gmtime_r(&secs, &tm);
   if (tmp == NULL)
@@ -1822,7 +1845,9 @@ static jv f_gmtime(jq_state *jq, jv a) {
   struct tm tm, *tmp;
   memset(&tm, 0, sizeof(tm));
   double fsecs = jv_number_value(a);
-  time_t secs = floor(fsecs);
+  time_t secs;
+  if (!seconds_to_time_t(fsecs, &secs))
+    return ret_error(a, jv_string("error converting number of seconds since epoch to datetime"));
   jv_free(a);
   tmp = gmtime(&secs);
   if (tmp == NULL)
@@ -1839,7 +1864,9 @@ static jv f_gmtime(jq_state *jq, jv a) {
 #if defined(HAVE_LOCALTIME_R) || defined(HAVE_LOCALTIME) || defined(HAVE_STRFTIME)
 static const char *localtime_to_tm(double fsecs, struct tm *tm) {
 #if defined(HAVE_LOCALTIME_R) || defined(HAVE_LOCALTIME)
-  time_t secs = floor(fsecs);
+  time_t secs;
+  if (!seconds_to_time_t(fsecs, &secs))
+    return "error converting number of seconds since epoch to datetime";
 #ifdef HAVE_LOCALTIME_R
   memset(tm, 0, sizeof(*tm));
   struct tm *tmp = localtime_r(&secs, tm);
