@@ -2944,3 +2944,34 @@ null
 try ((reduce range(10001) as $_ ({}; {a: .})) as $x | [$x, $x] | unique) catch .
 null
 "Comparison too deep"
+
+# A dot is accepted before an index and before an iterator, so accept it before a
+# slice too (#3806).
+.a.[1:]
+{"a":[1,2,3]}
+[2,3]
+
+.a.[:2]
+{"a":[1,2,3]}
+[1,2]
+
+.a.[1:2]
+{"a":[1,2,3]}
+[2]
+
+.a.[-1:]
+{"a":[1,2,3]}
+[3]
+
+.a.[1:]?
+{"a":[1,2,3]}
+[2,3]
+
+.[1:]
+[1,2,3]
+[2,3]
+
+"abcdef" | .[1:3]
+null
+"bc"
+

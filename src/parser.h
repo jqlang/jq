@@ -35,8 +35,8 @@
    especially those whose name start with YY_ or yy_.  They are
    private implementation details that can be changed or removed.  */
 
-#ifndef YY_YY_SRC_PARSER_H_INCLUDED
-# define YY_YY_SRC_PARSER_H_INCLUDED
+#ifndef YY_YY_Y_TAB_H_INCLUDED
+# define YY_YY_Y_TAB_H_INCLUDED
 /* Debug traces.  */
 #ifndef YYDEBUG
 # define YYDEBUG 0
@@ -62,7 +62,7 @@ struct lexer_param;
     }                                           \
   } while (0)
 
-#line 66 "src/parser.h"
+#line 66 "y.tab.h"
 
 /* Token kinds.  */
 #ifndef YYTOKENTYPE
@@ -181,7 +181,7 @@ union YYSTYPE
   jv literal;
   block blk;
 
-#line 185 "src/parser.h"
+#line 185 "y.tab.h"
 
 };
 typedef union YYSTYPE YYSTYPE;
@@ -209,4 +209,4 @@ struct YYLTYPE
 int yyparse (block* answer, int* errors, struct locfile* locations, struct lexer_param* lexer_param_ptr);
 
 
-#endif /* !YY_YY_SRC_PARSER_H_INCLUDED  */
+#endif /* !YY_YY_Y_TAB_H_INCLUDED  */
