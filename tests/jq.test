@@ -2944,3 +2944,13 @@ null
 try ((reduce range(10001) as $_ ({}; {a: .})) as $x | [$x, $x] | unique) catch .
 null
 "Comparison too deep"
+
+# Regression: fractional digit counts beyond Int32 overflowed the exponent
+# adjustment in decNumberFromString, wrapping a far subnormal to +Infinity
+("0." + ("0" * 147483650) + "1e-1999999999") | fromjson | . + 0
+null
+0
+
+0.00000000000000000001e-1999999999 + 0
+null
+0
