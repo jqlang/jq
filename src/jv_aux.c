@@ -300,7 +300,7 @@ static jv jv_dels(jv t, jv keys) {
         double nv = jv_number_value(key);
         if (isnan(nv) || nv < INT_MIN || nv > INT_MAX) {
           jv_free(key);
-        } else if (nv < 0) {
+        } else if ((int)nv < 0) {
           neg_keys = jv_array_append(neg_keys, key);
         } else {
           nonneg_keys = jv_array_append(nonneg_keys, key);
