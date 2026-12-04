@@ -2277,6 +2277,14 @@ try (. + "x") catch . == if have_decnum then "number (12345678901234567890123456
 123456789012345678901234567890
 true
 
+"a" | reduce range(31) as $_ (.; [., .]) | try tonumber catch .
+null
+"array ([[[[[[[[[[[[[[[[[[[[[[[[[...]) cannot be parsed as a number"
+
+"a" | reduce range(31) as $_ (.; {a: ., b: .}) | try tonumber catch .
+null
+"object ({\"a\":{\"a\":{\"a\":{\"a\":{\"a\":...}) cannot be parsed as a number"
+
 join(",")
 ["1",2,true,false,3.4]
 "1,2,true,false,3.4"
