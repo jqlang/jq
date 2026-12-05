@@ -617,6 +617,28 @@ for opt in '' -e; do
         exit 1
     fi
 done
+# 256 and non-finite codes must not come back as success.
+if $VALGRIND $Q $VG_EXIT0 $JQ -n 'halt_error(256)'; then
+    echo "jq halt_error(256) didn't work as expected" 1>&2
+    exit 1
+elif [ $? -ne 5 ]; then
+    echo "jq halt_error(256) had wrong error code" 1>&2
+    exit 1
+fi
+if $VALGRIND $Q $VG_EXIT0 $JQ -n 'halt_error(nan)'; then
+    echo "jq halt_error(nan) didn't work as expected" 1>&2
+    exit 1
+elif [ $? -ne 5 ]; then
+    echo "jq halt_error(nan) had wrong error code" 1>&2
+    exit 1
+fi
+if $VALGRIND $Q $VG_EXIT0 $JQ -n 'halt_error(infinite)'; then
+    echo "jq halt_error(infinite) didn't work as expected" 1>&2
+    exit 1
+elif [ $? -ne 5 ]; then
+    echo "jq halt_error(infinite) had wrong error code" 1>&2
+    exit 1
+fi
 if [ -n "$($VALGRIND $Q $JQ -n 'halt_error(1)' 2>&1)" ]; then
     echo "jq halt_error(1) had unexpected output" 1>&2
     exit 1
