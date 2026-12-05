@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <float.h>
+#include <stdint.h>
 #include <string.h>
 
 #include "jv.h"
@@ -89,9 +90,36 @@ int jq_set_colors(const char *code_str) {
   return 1;
 }
 
-static void put_buf(const char *s, int len, FILE *fout, jv *strout, int is_tty) {
+typedef struct {
+  jv str;
+  size_t max_out;
+} jv_dump_str;
+
+static int dump_limit_reached(const jv_dump_str *strout) {
+  if (!strout)
+    return 0;
+  if (!jv_is_valid(strout->str))
+    return 1;
+  if (strout->max_out > 0 &&
+      (size_t)jv_string_length_bytes(jv_copy(strout->str)) >= strout->max_out)
+    return 1;
+  return 0;
+}
+
+static void put_buf(const char *s, int len, FILE *fout, jv_dump_str *strout, int is_tty) {
   if (strout) {
-    *strout = jv_string_append_buf(*strout, s, len);
+    if (!jv_is_valid(strout->str))
+      return;
+    if (len == -1)
+      len = (int)strlen(s);
+    if (strout->max_out > 0) {
+      size_t cur = (size_t)jv_string_length_bytes(jv_copy(strout->str));
+      if (cur >= strout->max_out)
+        return;
+      if (len >= 0 && (size_t)len > strout->max_out - cur)
+        len = (int)(strout->max_out - cur);
+    }
+    strout->str = jv_string_append_buf(strout->str, s, len);
   } else {
     if (len == -1)
       len = strlen(s);
@@ -99,15 +127,15 @@ static void put_buf(const char *s, int len, FILE *fout, jv *strout, int is_tty) 
   }
 }
 
-static void put_char(char c, FILE* fout, jv* strout, int T) {
+static void put_char(char c, FILE* fout, jv_dump_str* strout, int T) {
   put_buf(&c, 1, fout, strout, T);
 }
 
-static void put_str(const char* s, FILE* fout, jv* strout, int T) {
+static void put_str(const char* s, FILE* fout, jv_dump_str* strout, int T) {
   put_buf(s, strlen(s), fout, strout, T);
 }
 
-static void put_indent(int n, int flags, FILE* fout, jv* strout, int T) {
+static void put_indent(int n, int flags, FILE* fout, jv_dump_str* strout, int T) {
   static const char tabs[] = "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t";
   static const char spaces[] = "                                ";
   const char *fill = spaces;
@@ -119,14 +147,14 @@ static void put_indent(int n, int flags, FILE* fout, jv* strout, int T) {
     n *= ((flags & (JV_PRINT_SPACE0 | JV_PRINT_SPACE1 | JV_PRINT_SPACE2)) >> 8);
   }
   // Write the indentation in chunks rather than one character at a time.
-  while (n > 0) {
+  while (n > 0 && !dump_limit_reached(strout)) {
     int len = n < fill_len ? n : fill_len;
     put_buf(fill, len, fout, strout, T);
     n -= len;
   }
 }
 
-static void jvp_dump_string(jv str, int ascii_only, FILE* F, jv* S, int T) {
+static void jvp_dump_string(jv str, int ascii_only, FILE* F, jv_dump_str* S, int T) {
   assert(jv_get_kind(str) == JV_KIND_STRING);
   const char* i = jv_string_value(str);
   const char* end = i + jv_string_length_bytes(jv_copy(str));
@@ -134,16 +162,23 @@ static void jvp_dump_string(jv str, int ascii_only, FILE* F, jv* S, int T) {
   int c = 0;
   char buf[32];
   put_char('"', F, S, T);
-  while (i < end) {
+  while (i < end && !dump_limit_reached(S)) {
+    const char* scan_end = end;
+    if (S && S->max_out > 0) {
+      size_t cur = (size_t)jv_string_length_bytes(jv_copy(S->str));
+      size_t rem = S->max_out - cur;
+      if ((size_t)(scan_end - i) > rem)
+        scan_end = i + rem;
+    }
     // Write each run of bytes that need no escaping with a single call.
-    for (cstart = i; cstart < end; cstart++) {
+    for (cstart = i; cstart < scan_end; cstart++) {
       unsigned char b = *cstart;
       if (b < 0x20 || b == '"' || b == '\\' || b == 0x7F || (ascii_only && b >= 0x80))
         break;
     }
     if (cstart > i)
       put_buf(i, cstart - i, F, S, T);
-    if (cstart == end)
+    if (cstart == end || dump_limit_reached(S))
       break;
     i = jvp_utf8_next(cstart, end, &c);
     assert(c != -1);
@@ -204,7 +239,7 @@ static void jvp_dump_string(jv str, int ascii_only, FILE* F, jv* S, int T) {
   put_char('"', F, S, T);
 }
 
-static void put_refcnt(struct dtoa_context* C, int refcnt, FILE *F, jv* S, int T){
+static void put_refcnt(struct dtoa_context* C, int refcnt, FILE *F, jv_dump_str* S, int T){
   char buf[JVP_DTOA_FMT_MAX_LEN];
   put_char(' ', F, S, T);
   put_char('(', F, S, T);
@@ -212,9 +247,13 @@ static void put_refcnt(struct dtoa_context* C, int refcnt, FILE *F, jv* S, int T
   put_char(')', F, S, T);
 }
 
-static void jv_dump_term(struct dtoa_context* C, jv x, int flags, int indent, FILE* F, jv* S) {
+static void jv_dump_term(struct dtoa_context* C, jv x, int flags, int indent, FILE* F, jv_dump_str* S) {
   char buf[JVP_DTOA_FMT_MAX_LEN];
   const char* color = 0;
+  if (dump_limit_reached(S)) {
+    jv_free(x);
+    return;
+  }
   double refcnt = (flags & JV_PRINT_REFCOUNT) ? jv_get_refcnt(x) - 1 : -1;
   if ((flags & JV_PRINT_COLOR) && jv_get_kind(x) != JV_KIND_INVALID) {
     color = colors[(int)jv_get_kind(x) - 1];
@@ -285,6 +324,10 @@ static void jv_dump_term(struct dtoa_context* C, jv x, int flags, int indent, FI
     }
     put_char('[', F, S, flags & JV_PRINT_ISATTY);
     jv_array_foreach(x, i, elem) {
+      if (dump_limit_reached(S)) {
+        jv_free(elem);
+        break;
+      }
       if (i!=0) {
         if (color) put_str(color, F, S, flags & JV_PRINT_ISATTY);
         put_char(',', F, S, flags & JV_PRINT_ISATTY);
@@ -316,6 +359,10 @@ static void jv_dump_term(struct dtoa_context* C, jv x, int flags, int indent, FI
     int i = 0;
     jv keyset = jv_null();
     while (1) {
+      if (dump_limit_reached(S)) {
+        jv_free(keyset);
+        break;
+      }
       jv key, value;
       if (flags & JV_PRINT_SORTED) {
         if (first) {
@@ -399,18 +446,36 @@ void jv_show(jv x, int flags) {
 }
 
 jv jv_dump_string(jv x, int flags) {
-  jv s = jv_string("");
+  jv_dump_str s = { jv_string(""), 0 };
   jv_dump_term(tsd_dtoa_context_get(), x, flags, 0, 0, &s);
-  return s;
+  return s.str;
 }
 
 char *jv_dump_string_trunc(jv x, char *outbuf, size_t bufsize) {
-  assert(bufsize > 0);
+  if (bufsize == 0) {
+    jv_free(x);
+    return outbuf;
+  }
   if (jv_get_kind(x) == JV_KIND_STRING &&
       (size_t)jv_string_length_bytes(jv_copy(x)) > bufsize) {
     x = jv_string_slice(x, 0, bufsize);
   }
-  x = jv_dump_string(x, 0);
+  if (!jv_is_valid(x)) {
+    jv_free(x);
+    outbuf[0] = '\0';
+    return outbuf;
+  }
+  jv_dump_str s = {
+    jv_string(""),
+    (bufsize <= SIZE_MAX - 16) ? (bufsize + 16) : SIZE_MAX
+  };
+  jv_dump_term(tsd_dtoa_context_get(), x, 0, 0, 0, &s);
+  x = s.str;
+  if (!jv_is_valid(x)) {
+    jv_free(x);
+    outbuf[0] = '\0';
+    return outbuf;
+  }
   const char *str = jv_string_value(x);
   const size_t len = strlen(str);
   if (len > bufsize - 1 && bufsize >= 8) {
