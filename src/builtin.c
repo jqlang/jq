@@ -1677,6 +1677,55 @@ static void set_tm_yday(struct tm *tm) {
   tm->tm_yday = yday;
 }
 
+/*
+ * If p starts a %s conversion (seconds since the epoch), with optional flags,
+ * width and E or O modifier, return its length and set its padding.
+ * Otherwise return 0.
+ */
+static size_t epoch_seconds_spec(const char *p, char *pad, int *width) {
+  const char *q = p + 1;
+  *pad = ' ';
+  *width = 0;
+  for (; *q != '\0' && strchr("_-0^#", *q) != NULL; q++)
+    if (*q == '0')
+      *pad = '0';
+  for (; *q >= '0' && *q <= '9'; q++)
+    if (*width < 1000)
+      *width = *width * 10 + (*q - '0');
+  if (*q == 'E' || *q == 'O')
+    q++;
+  return *q == 's' ? (size_t)(q + 1 - p) : 0;
+}
+
+/* Whether a strftime()/strptime() format uses %s (seconds since the epoch). */
+static int fmt_has_epoch_seconds(const char *fmt) {
+  char pad;
+  int width;
+  for (const char *p = fmt; (p = strchr(p, '%')) != NULL && p[1] != '\0'; ) {
+    if (p[1] == '%')
+      p += 2;
+    else if (epoch_seconds_spec(p, &pad, &width))
+      return 1;
+    else
+      p++;
+  }
+  return 0;
+}
+
+/*
+ * Whether strptime() fills the struct tm for %s as local time. glibc and the
+ * bundled strptime() do, but other implementations may use UTC, so check.
+ */
+static int strptime_epoch_seconds_is_local(void) {
+  struct tm tm;
+  memset(&tm, 0, sizeof(tm));
+  if (strptime("86400", "%s", &tm) == NULL)
+    return 0;
+  return my_mktime(&tm) != 86400;
+}
+
+static jv f_gmtime(jq_state *jq, jv a);
+
 static jv f_strptime(jq_state *jq, jv a, jv b) {
   if (jv_get_kind(a) != JV_KIND_STRING || jv_get_kind(b) != JV_KIND_STRING) {
     return ret_error2(a, b, jv_string("strptime/1 requires string inputs and arguments"));
@@ -1694,6 +1743,7 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
   if (end == NULL || (*end != '\0' && !isspace((unsigned char)*end))) {
     return ret_error2(a, b, jv_string_fmt("date \"%s\" does not match format \"%s\"", input, fmt));
   }
+  int local_epoch_seconds = fmt_has_epoch_seconds(fmt) && strptime_epoch_seconds_is_local();
   jv_free(b);
   /*
    * This is OS X or some *BSD whose strptime() is just not that
@@ -1725,7 +1775,17 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
   if (tm.tm_yday == 367 && tm.tm_mday != 0 && tm.tm_mon >= 0 && tm.tm_mon <= 11)
     set_tm_yday(&tm);
 #endif
-  jv r = tm2jv(&tm, 0);
+  jv r;
+  if (local_epoch_seconds) {
+    /* strptime() converted %s to local time, but strptime/1 returns UTC. */
+    r = f_gmtime(jq, jv_number(mktime(&tm)));
+    if (!jv_is_valid(r)) {
+      jv_free(a);
+      return r;
+    }
+  } else {
+    r = tm2jv(&tm, 0);
+  }
   if (*end != '\0')
     r = jv_array_append(r, jv_string(end));
   jv_free(a); // must come after `*end` because `end` is a pointer into `a`'s string
@@ -1916,6 +1976,36 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
   struct tm tm;
   if (!jv2tm(a, &tm, 0))
     return ret_error(b, jv_string("strftime/1 requires parsed datetime inputs"));
+
+  if (fmt_has_epoch_seconds(jv_string_value(b))) {
+    /* strftime() converts the time as local time for %s, but strftime/1 works
+     * in UTC, so expand %s here. */
+    struct tm tmp = tm;
+    long long secs = my_mktime(&tmp);
+    const char *f = jv_string_value(b);
+    const char *start = f;
+    jv expanded = jv_string("");
+    char pad;
+    int width;
+    size_t n;
+    for (const char *p = f; (p = strchr(p, '%')) != NULL && p[1] != '\0'; ) {
+      if (p[1] == '%') {
+        p += 2;
+      } else if ((n = epoch_seconds_spec(p, &pad, &width)) != 0) {
+        expanded = jv_string_append_buf(expanded, start, p - start);
+        expanded = jv_string_concat(expanded, pad == '0'
+            ? jv_string_fmt("%0*lld", width, secs)
+            : jv_string_fmt("%*lld", width, secs));
+        p += n;
+        start = p;
+      } else {
+        p++;
+      }
+    }
+    expanded = jv_string_append_str(expanded, start);
+    jv_free(b);
+    b = expanded;
+  }
 
   /* Prepend a character so that strftime() returning 0 means the result
    * did not fit, even if the format expands to nothing; it is trimmed below. */

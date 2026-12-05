@@ -1117,6 +1117,21 @@ if ! $msys && ! $mingw; then
     echo "strftime or strftimelocal are not pure functions"
     exit 1
   fi
+
+  # %s is seconds since the epoch, whatever the local time zone: #3771
+  if ! r=$(TZ=Asia/Dhaka $JQ -nc '1700000000 | strftime("%s"), strftime("%%s %s"), strftime("%015s")') \
+    || [ "$r" != '"1700000000"
+"%s 1700000000"
+"000001700000000"' ]; then
+    echo "strftime(\"%s\") depends on the local time zone"
+    exit 1
+  fi
+
+  if ! r=$(TZ=Asia/Dhaka $JQ -nc '"1700000000" | strptime("%s") | mktime') \
+    || [ "$r" != "1700000000" ]; then
+    echo "strptime(\"%s\") depends on the local time zone"
+    exit 1
+  fi
 fi
 
 # Test ARG_NEWCLOSURE overflow protection (issue #3458)
