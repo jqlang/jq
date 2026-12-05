@@ -234,6 +234,16 @@ if printf '\000' | $JQ '.' > $d/out 2>&1; then
 fi
 cmp $d/out $d/expected
 
+# @sh must reject NUL bytes: shell strings cannot represent them.
+cat > $d/expected <<EOF
+jq: error (at <unknown>): @sh cannot encode strings containing NUL bytes
+EOF
+if $JQ -n '"a\u0000b" | @sh' > $d/out 2>&1; then
+  printf 'Error expected but jq exited successfully\n' 1>&2
+  exit 2
+fi
+cmp $d/out $d/expected
+
 ## Test --exit-status
 data='{"i": 1}\n{"i": 2}\n{"i": 3}\n'
 printf "$data" | $JQ --exit-status 'select(.i==1)' > /dev/null 2>&1
