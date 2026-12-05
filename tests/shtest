@@ -149,12 +149,43 @@ EOF
 printf '1\0362 3\n[0,1\036[4,5]true"ab"{"c":4\036{}{"d":5,"e":6"false\n\036null'|$VALGRIND $Q $JQ -ces --seq '. == [2,3,[4,5],true,"ab",{},null]' > /dev/null 2> $d/out
 cmp $d/out $d/expected
 
+# An RS after whitespace in an array or object, or inside a string, also
+# truncates the text (#1775)
+cat > $d/expected <<EOF
+jq: ignoring parse error: Truncated value at line 1, column 9
+jq: ignoring parse error: Truncated value at line 1, column 16
+jq: ignoring parse error: Truncated value at line 1, column 18
+jq: ignoring parse error: Truncated value at line 1, column 22
+EOF
+printf '\0361 \036[1, \036{"a": \036"\036"12\036"ok"\n' | $VALGRIND $Q $JQ -ces --seq '. == [1,"ok"]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+cat > $d/expected <<EOF
+jq: ignoring parse error: Truncated value at line 1, column 3
+jq: ignoring parse error: Truncated value at line 1, column 7
+jq: ignoring parse error: Truncated value at line 1, column 11
+jq: ignoring parse error: Truncated value at line 1, column 15
+EOF
+printf '\036"\036"12\036"ab\036"a\\\036"ok"\n' | $VALGRIND $Q $JQ -ces --seq --stream '. == [[[],"ok"]]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
 # A syntax error skips the rest of the text, up to the next RS
 cat > $d/expected <<EOF
 jq: ignoring parse error: Invalid numeric literal at line 1, column 8 (need RS to resync)
 jq: ignoring parse error: Unmatched '}' at line 2, column 5 (need RS to resync)
 EOF
 printf '\036{"a":x,"b":7}\n\036[1,}2\n\0363\n' | $VALGRIND $Q $JQ -ces --seq '. == [3]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+# The skipped rest of a broken last text is not reported again at EOF
+cat > $d/expected <<EOF
+jq: ignoring parse error: Invalid numeric literal at line 2, column 8 (need RS to resync)
+EOF
+printf '\0361\n\036{"a":x}\n' | $VALGRIND $Q $JQ -ces --seq '. == [1]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+printf '\036["Invalid numeric literal at line 1, column 8 (need RS to resync)",["a"]]\n' > $d/expected
+printf '\036{"a":x}\n' | $VALGRIND $Q $JQ -c --seq --stream-errors . > $d/out 2>&1
 cmp $d/out $d/expected
 
 # Note that here jq sees no inputs at all but it still succeeds because
@@ -411,6 +442,19 @@ cat > $d/expected <<'EOF'
 }
 EOF
 cmp $d/out $d/expected
+
+# --slurpfile must finalize the parser when EOF follows a full read buffer.
+for size in 4095 4096 4097 8192; do
+  for value in 1 true false null; do
+    printf '%*s%s' "$((size - ${#value}))" '' "$value" > $d/boundary.json
+    $VALGRIND $Q $JQ -ne --slurpfile x $d/boundary.json --argjson expected "$value" '$x == [$expected]'
+  done
+  for value in '[' '{"x":' '"abc' '1e'; do
+    printf '%*s%s' "$((size - ${#value}))" '' "$value" > $d/boundary.json
+    $VALGRIND $Q $JQ -n --slurpfile x $d/boundary.json '$x' > $d/out 2> $d/err && ret=0 || ret=$?
+    [ "$ret" -eq 2 ]
+  done
+done
 
 # --args, --jsonargs, $ARGS.positional
 $VALGRIND $JQ -n -c --args '$ARGS.positional' foo bar baz > $d/out
@@ -1051,6 +1095,24 @@ cmp $d/out $d/expected
 
 printf '[\n      {\n            "a": 1\n      }\n]\n' > $d/expected
 $JQ --indent 6 -n "[{a:1}]" > $d/out
+cmp $d/out $d/expected
+
+# Indentation deeper than the chunks put_indent() writes at once
+{
+  for i in 0 1 2 3 4 5; do printf '%*s[\n' $((i * 7)) ''; done
+  printf '%*s1\n' 42 ''
+  for i in 5 4 3 2 1 0; do printf '%*s]\n' $((i * 7)) ''; done
+} > $d/expected
+$JQ --indent 7 -n "[[[[[[1]]]]]]" > $d/out
+cmp $d/out $d/expected
+
+tabs() { i=0; while [ $i -lt $1 ]; do printf '\t'; i=$((i + 1)); done; }
+{
+  for n in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do tabs $n; printf '[\n'; done
+  tabs 18; printf '1\n'
+  for n in 17 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0; do tabs $n; printf ']\n'; done
+} > $d/expected
+$JQ --tab -n "[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]" > $d/out
 cmp $d/out $d/expected
 
 if ! $msys && ! $mingw; then

@@ -63,6 +63,7 @@ struct jv_parser {
     JV_PARSER_WAITING_FOR_RS // parse error, waiting for RS
   } st;
   unsigned int last_ch_was_ws:1;
+  unsigned int skipping_error:1; // skipping the rest of a reported error
 };
 
 
@@ -90,6 +91,7 @@ static void parser_init(struct jv_parser* p, int flags) {
   p->curr_buf = 0;
   p->curr_buf_length = p->curr_buf_pos = p->curr_buf_is_partial = 0;
   p->last_ch_was_ws = 0;
+  p->skipping_error = 0;
   p->line = 1;
   p->column = 0;
   jvp_dtoa_context_init(&p->dtoa);
@@ -621,7 +623,7 @@ static int stream_check_done(struct jv_parser* p, jv* out) {
 }
 
 static int seq_check_truncation(struct jv_parser* p) {
-  return (!p->last_ch_was_ws && (p->stackpos > 0 || p->tokenpos > 0 || jv_get_kind(p->next) == JV_KIND_NUMBER));
+  return (p->stackpos > 0 || (!p->last_ch_was_ws && (p->tokenpos > 0 || jv_get_kind(p->next) == JV_KIND_NUMBER)));
 }
 
 static int stream_seq_check_truncation(struct jv_parser* p) {
@@ -657,6 +659,8 @@ static pfunc scan(struct jv_parser* p, char ch, jv* out) {
   }
   if ((p->flags & JV_PARSE_SEQ)
       && ch == '\036' /* ASCII RS; see draft-ietf-json-sequence-07 */) {
+    if (p->st != JV_PARSER_NORMAL) // RS inside a string
+      return "Truncated value";
     if (check_truncation(p)) {
       if (check_literal(p) == 0 && is_top_num(p))
         return "Potentially truncated top-level numeric value";
@@ -773,8 +777,10 @@ jv jv_parser_next(struct jv_parser* p) {
       } else {
         p->column++;
       }
-      if (ch == '\036')
+      if (ch == '\036') {
         p->st = JV_PARSER_NORMAL;
+        p->skipping_error = 0;
+      }
       continue; // need to resync, wait for RS
     }
     msg = scan(p, ch, &value);
@@ -789,6 +795,7 @@ jv jv_parser_next(struct jv_parser* p) {
       // Skip to the next RS.  This must come after parser_reset(), which
       // sets the state back to JV_PARSER_NORMAL.
       p->st = JV_PARSER_WAITING_FOR_RS;
+      p->skipping_error = 1;
       return value;
     }
     value = make_error(p, "%s at line %d, column %d", msg, p->line, p->column);
@@ -809,8 +816,11 @@ jv jv_parser_next(struct jv_parser* p) {
     p->eof = 1;
     assert(p->curr_buf_pos == p->curr_buf_length);
     jv_free(value);
-    if (p->st == JV_PARSER_WAITING_FOR_RS)
+    if (p->st == JV_PARSER_WAITING_FOR_RS) {
+      if (p->skipping_error)
+        return jv_invalid();
       return make_error(p, "Unfinished abandoned text at EOF at line %d, column %d", p->line, p->column);
+    }
     if (p->st != JV_PARSER_NORMAL) {
       value = make_error(p, "Unfinished string at EOF at line %d, column %d", p->line, p->column);
       parser_reset(p);
