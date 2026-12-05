@@ -1035,14 +1035,14 @@ jv jq_format_error(jv msg) {
     if (jv_get_kind(msg) == JV_KIND_STRING) {
       jv r = jv_string_fmt("jq: error: %s", jv_string_value(msg));
       jv_free(msg);
-      return r;
+      return jv_is_valid(r) ? r : jq_format_error(r);
     }
 
     msg = jv_dump_string(msg, JV_PRINT_INVALID);
     if (jv_get_kind(msg) == JV_KIND_STRING) {
       jv r = jv_string_fmt("jq: error: %s", jv_string_value(msg));
       jv_free(msg);
-      return r;
+      return jv_is_valid(r) ? r : jq_format_error(r);
     }
     jv_free(msg);
     return jq_format_error(jv_null());  // ENOMEM
