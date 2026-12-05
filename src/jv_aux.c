@@ -291,7 +291,7 @@ static int del_range_cmp(const void *a, const void *b) {
 }
 
 // Mark array elements so all paths keep referring to the original positions.
-static jv jv_dels(jv t, jv keys, jv marker, int *marked) {
+static jv jv_dels(jv t, jv keys, int *marked) {
   assert(jv_get_kind(keys) == JV_KIND_ARRAY);
   assert(jv_is_valid(t));
 
@@ -333,7 +333,7 @@ static jv jv_dels(jv t, jv keys, jv marker, int *marked) {
       for (int i = 0; i < count; i++) {
         if (next < ranges[i].start) next = ranges[i].start;
         while (next < ranges[i].end)
-          t = jv_array_set(t, next++, jv_copy(marker));
+          t = jv_array_set(t, next++, jv_invalid());
       }
       *marked = 1;
     }
@@ -448,7 +448,7 @@ jv jv_getpath(jv root, jv path) {
 
 // Only descend into containers changed by a deletion. Untouched subtrees can
 // still be shared with the original value, including elsewhere in the result.
-static jv compact_deleted(jv t, jv original, jv marker) {
+static jv compact_deleted(jv t, jv original) {
   if (jv_identical(jv_copy(t), jv_copy(original))) {
     jv_free(original);
     return t;
@@ -457,12 +457,12 @@ static jv compact_deleted(jv t, jv original, jv marker) {
     jv result = jv_array_sized(jv_array_length(jv_copy(t)));
     jv_array_foreach(t, i, value) {
       jv_kind kind = jv_get_kind(value);
-      if (kind == JV_KIND_OBJECT && jv_identical(jv_copy(value), jv_copy(marker))) {
+      if (kind == JV_KIND_INVALID) {
         jv_free(value);
         continue;
       }
       if (kind == JV_KIND_OBJECT || kind == JV_KIND_ARRAY)
-        value = compact_deleted(value, jv_array_get(jv_copy(original), i), marker);
+        value = compact_deleted(value, jv_array_get(jv_copy(original), i));
       result = jv_array_append(result, value);
     }
     jv_free(t);
@@ -471,7 +471,7 @@ static jv compact_deleted(jv t, jv original, jv marker) {
     jv_object_foreach(t, key, value) {
       if (jv_get_kind(value) == JV_KIND_OBJECT || jv_get_kind(value) == JV_KIND_ARRAY) {
         jv old = jv_object_get(jv_copy(original), jv_copy(key));
-        t = jv_object_set(t, key, compact_deleted(value, old, marker));
+        t = jv_object_set(t, key, compact_deleted(value, old));
       } else {
         jv_free(value);
         jv_free(key);
@@ -483,11 +483,7 @@ static jv compact_deleted(jv t, jv original, jv marker) {
 }
 
 // assumes paths is a sorted array of arrays
-static jv delpaths_sorted(jv object, jv paths, int start, jv marker, int *marked) {
-  if (jv_identical(jv_copy(object), jv_copy(marker))) {
-    jv_free(paths);
-    return object;
-  }
+static jv delpaths_sorted(jv object, jv paths, int start, int *marked) {
   jv delkeys = jv_array();
   for (int i=0; i<jv_array_length(jv_copy(paths));) {
     assert(jv_array_length(jv_array_get(jv_copy(paths), i)) > start);
@@ -514,7 +510,7 @@ static jv delpaths_sorted(jv object, jv paths, int start, jv marker, int *marked
         jv_free(key);
         jv_free(subobject);
       } else {
-        jv newsubobject = delpaths_sorted(subobject, jv_array_slice(jv_copy(paths), i, j), start+1, marker, marked);
+        jv newsubobject = delpaths_sorted(subobject, jv_array_slice(jv_copy(paths), i, j), start+1, marked);
         if (!jv_is_valid(newsubobject)) {
           jv_free(key);
           jv_free(object);
@@ -529,7 +525,7 @@ static jv delpaths_sorted(jv object, jv paths, int start, jv marker, int *marked
   }
   jv_free(paths);
   if (jv_is_valid(object))
-    object = jv_dels(object, delkeys, marker, marked);
+    object = jv_dels(object, delkeys, marked);
   else
     jv_free(delkeys);
   return object;
@@ -571,14 +567,12 @@ jv jv_delpaths(jv object, jv paths) {
     return jv_null();
   }
   jv original = jv_copy(object);
-  jv marker = jv_object();
   int marked = 0;
-  object = delpaths_sorted(object, paths, 0, marker, &marked);
+  object = delpaths_sorted(object, paths, 0, &marked);
   if (marked && jv_is_valid(object))
-    object = compact_deleted(object, original, marker);
+    object = compact_deleted(object, original);
   else
     jv_free(original);
-  jv_free(marker);
   return object;
 }
 
