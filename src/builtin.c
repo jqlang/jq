@@ -1478,11 +1478,17 @@ static jv f_string_implode(jq_state *jq, jv a) {
       return type_error(n, "can't be imploded, unicode codepoint needs to be numeric");
     }
 
-    int nv = jv_number_value(n);
+    double d = jv_number_value(n);
     jv_free(n);
     // outside codepoint range or in utf16 surrogate pair range
-    if (nv < 0 || nv > 0x10FFFF || (nv >= 0xD800 && nv <= 0xDFFF))
+    int nv;
+    if (!(d >= 0 && d < 0x110000)) {
       nv = 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
+    } else {
+      nv = (int)d;
+      if (nv >= 0xD800 && nv <= 0xDFFF)
+        nv = 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
+    }
     s = jv_string_append_codepoint(s, nv);
     if (!jv_is_valid(s)) break;
   }
