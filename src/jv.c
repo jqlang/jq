@@ -1455,11 +1455,13 @@ jv jv_string_implode(jv j) {
   for (i = 0; i < len; i++) {
     jv n = jv_array_get(jv_copy(j), i);
     assert(JVP_HAS_KIND(n, JV_KIND_NUMBER));
-    int nv = jv_number_value(n);
+    double d = jv_number_value(n);
     jv_free(n);
+    // range-check the double; NaN, inf and out-of-int values must not be cast
     // outside codepoint range or in utf16 surrogate pair range
-    if (nv < 0 || nv > 0x10FFFF || (nv >= 0xD800 && nv <= 0xDFFF))
-      nv = 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
+    int nv = d >= 0 && d < 0x110000 ? (int)d : 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
+    if (nv >= 0xD800 && nv <= 0xDFFF)
+      nv = 0xFFFD;
     s = jv_string_append_codepoint(s, nv);
     if (!jv_is_valid(s)) break;
   }
