@@ -1907,6 +1907,15 @@ flatten(2)
 [0, [1, [2]], [1, [[3], 2]]]
 [0, 1, 2, 1, [3], 2]
 
+# A fractional depth is rounded up, like the count of limit/2
+flatten(1.5)
+[0, [1], [[2]], [[[3]]]]
+[0, 1, 2, [3]]
+
+flatten(0.5)
+[0, [1], [[2]], [[[3]]]]
+[0, 1, [2], [[3]]]
+
 try flatten(-1) catch .
 [0, [1], [[2]], [[[3]]]]
 "flatten depth must not be negative"
