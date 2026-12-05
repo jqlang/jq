@@ -1307,6 +1307,9 @@ static int jvp_string_equal(jv a, jv b) {
  */
 
 jv jv_string_sized(const char* str, int len) {
+  if (len < 0 || (uint64_t)len >= INT_MAX - sizeof(jvp_string) / 2) {
+    return jv_invalid_with_msg(jv_string("String too long"));
+  }
   return
     jvp_utf8_is_valid(str, str+len) ?
     jvp_string_new(str, len) :
