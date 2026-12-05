@@ -644,7 +644,9 @@ static int jvp_cmp(jv a, jv b, int depth) {
 
   case JV_KIND_NUMBER: {
     if (jvp_number_is_nan(a)) {
-      r = jvp_cmp(jv_null(), jv_copy(b), depth);
+      // Two not-a-number values compare equal: both sit where null sits, so a
+      // comparison has to stay reflexive.
+      r = jvp_number_is_nan(b) ? 0 : jvp_cmp(jv_null(), jv_copy(b), depth);
     } else if (jvp_number_is_nan(b)) {
       r = jvp_cmp(jv_copy(a), jv_null(), depth);
     } else {

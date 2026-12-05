@@ -12,6 +12,7 @@
 #include "jv_alloc.h"
 #include "locfile.h"
 #include "jv.h"
+#include "jv_private.h"
 #include "jq.h"
 #include "builtin.h"
 #include "linker.h"
@@ -535,6 +536,13 @@ jv jq_next(jq_state *jq) {
       if (jv_get_kind(*var) != JV_KIND_NUMBER || jv_get_kind(max) != JV_KIND_NUMBER ||
           jv_get_kind(step) != JV_KIND_NUMBER) {
         set_error(jq, jv_invalid_with_msg(jv_string("Range bounds and step must be numeric")));
+        jv_free(max);
+        jv_free(step);
+        goto do_backtrack;
+      } else if (jvp_number_is_nan(*var) || jvp_number_is_nan(max) || jvp_number_is_nan(step)) {
+        // A not-a-number compares neither above nor below its bound, so the
+        // termination test below never agrees with the step and the loop would
+        // run forever. No iteration can be produced, so the range is empty.
         jv_free(max);
         jv_free(step);
         goto do_backtrack;
