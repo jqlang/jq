@@ -2944,3 +2944,24 @@ null
 try ((reduce range(10001) as $_ ({}; {a: .})) as $x | [$x, $x] | unique) catch .
 null
 "Comparison too deep"
+
+# array subtraction hash path and edge cases
+[range(25)] - [range(0; 25; 2)]
+null
+[1,3,5,7,9,11,13,15,17,19,21,23]
+
+[null, false, true, -0, 0, 1.0, 1.00, "a", "b", [1,2], {a:1,b:2}, {b:2,a:1}, {a:1,b:3}, "keep", "keep"] - [range(20), null, false, true, 0, "a", [1,2], {b:2,a:1}]
+null
+["b",{"a":1,"b":3},"keep","keep"]
+
+([nan, 1, 2, 3, 4] - [nan, range(20)]) | [length, (.[0] | isnan)]
+null
+[1,true]
+
+[1000000000000000000000001, 1000000000000000000000002, 1, 2] - [1000000000000000000000001, range(20)] | length == if have_decnum then 1 else 0 end
+null
+true
+
+try ((reduce range(10001) as $_ ([]; [.])) as $x | (reduce range(10001) as $_ ([]; [.])) as $y | [1, 2, 3, $x] - [range(20), $y]) catch .
+null
+"Equality check too deep"
