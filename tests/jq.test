@@ -1236,6 +1236,24 @@ try delpaths(0) catch .
 {}
 "Paths must be specified as an array"
 
+# #3802: slices of one array share storage but start at different offsets
+.[0:2] == .[1:3]
+[10,20,30]
+false
+
+.[0:2] == .[0:2], .[1:][0:2] == .[1:3]
+[10,20,30]
+true
+true
+
+[.[0:2], .[1:3]] | unique
+[10,20,30]
+[[10,20],[20,30]]
+
+try delpaths([[.[0:2], 0], [.[1:3]]]) catch .
+[10,20,30]
+"Cannot update field at array index of array"
+
 del(.), del(empty), del((.foo,.bar,.baz) | .[2,3,0]), del(.foo[0], .bar[0], .foo, .baz.bar[0].x)
 {"foo": [0,1,2,3,4], "bar": [0,1]}
 null
