@@ -106,15 +106,16 @@ jv expand_path(jv path) {
  * Read the wide character environment instead and convert it to UTF-8, as
  * wmain() does with the arguments.
  */
-static jv utf16_to_jv_string(const wchar_t *ws) {
+static char *utf16_to_utf8(const wchar_t *ws) {
   int len = WideCharToMultiByte(CP_UTF8, 0, ws, -1, NULL, 0, NULL, NULL);
   if (len <= 0)
-    return jv_string("");
+    return NULL;
   char *s = jv_mem_alloc(len);
-  WideCharToMultiByte(CP_UTF8, 0, ws, -1, s, len, NULL, NULL);
-  jv ret = jv_string_sized(s, len - 1);
-  jv_mem_free(s);
-  return ret;
+  if (WideCharToMultiByte(CP_UTF8, 0, ws, -1, s, len, NULL, NULL) != len) {
+    jv_mem_free(s);
+    return NULL;
+  }
+  return s;
 }
 #else
 // FIXME Should autoconf check for this!
@@ -123,9 +124,7 @@ extern char **environ;
 
 static jv env_set(jv env, const char *var) {
   const char *val = strchr(var, '=');
-  if (val == NULL)
-    env = jv_object_set(env, jv_string(var), jv_null());
-  else if (val - var < INT_MAX)
+  if (val != NULL && val - var < INT_MAX)
     env = jv_object_set(env, jv_string_sized(var, val - var), jv_string(val + 1));
   return env;
 }
@@ -142,9 +141,11 @@ jv get_env(void) {
      * environ leaves out as well. */
     if (*e == L'=')
       continue;
-    jv var = utf16_to_jv_string(e);
-    env = env_set(env, jv_string_value(var));
-    jv_free(var);
+    char *var = utf16_to_utf8(e);
+    if (var == NULL)
+      continue;
+    env = env_set(env, var);
+    jv_mem_free(var);
   }
   FreeEnvironmentStringsW(block);
 #else
