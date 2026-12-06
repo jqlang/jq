@@ -144,7 +144,7 @@ static jv jv_basename(jv name) {
   return res;
 }
 
-// Asummes validated relative path to module
+// Assumes validated relative path to module
 static jv find_lib(jq_state *jq, jv rel_path, jv search, const char *suffix, jv jq_origin, jv lib_origin) {
   if (!jv_is_valid(rel_path)) {
     jv_free(search);
