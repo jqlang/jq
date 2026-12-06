@@ -2331,6 +2331,8 @@ sections:
           The `strptime(fmt)` builtin parses input strings matching the
           `fmt` argument.  The output is in the "broken down time"
           representation consumed by `mktime` and output by `gmtime`.
+          With a numeric UTC offset (`%z`), `strptime` converts the result
+          to UTC. For example, `17:30:00-0400` becomes `21:30:00` UTC.
 
           The `strftime(fmt)` builtin formats a time (GMT) with the
           given format.  The `strflocaltime` does the same, but using

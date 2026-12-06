@@ -1670,6 +1670,53 @@ static void set_tm_yday(struct tm *tm) {
   tm->tm_yday = yday;
 }
 
+/* Some strptime implementations discard %z, others convert to local time.
+ * Match numeric offsets as literals and let strptime parse the complete
+ * remaining format so that interdependent fields (e.g. %C and %y) stay together. */
+static const char *strptime_with_offset(const char *input, const char *fmt,
+                                        struct tm *tm, int *offset) {
+  if (!strstr(fmt, "%z"))
+    return strptime(input, fmt, tm);
+
+  const char *part = fmt, *cursor = input, *input_end = input + strlen(input);
+  struct tm probe = *tm;
+  jv format = jv_string("");
+  for (const char *p = fmt; (p = strchr(p, '%')) && p[1]; p += 2) {
+    if (p[1] != 'z')
+      continue;
+    jv prefix = jv_string_sized(part, p - part);
+    const char *start = strptime(cursor, jv_string_value(prefix), &probe);
+    format = jv_string_concat(format, prefix);
+    if (!start)
+      goto failed;
+    const char *zone = start;
+    while (isspace((unsigned char)*zone))
+      zone++;
+    cursor = NULL;
+    if (*zone == '+' || *zone == '-')
+      cursor = iso8601_parse_offset(zone, input_end, offset);
+    if (cursor) {
+      format = jv_string_append_buf(format, start, cursor - start);
+    } else {
+      /* Keep other, platform-specific forms of %z with the host parser. */
+      cursor = strptime(start, "%z", &probe);
+      if (!cursor)
+        goto failed;
+      *offset = 0;
+      format = jv_string_append_str(format, "%z");
+    }
+    part = p + 2;
+  }
+  format = jv_string_append_str(format, part);
+  const char *end = strptime(input, jv_string_value(format), tm);
+  jv_free(format);
+  return end;
+
+failed:
+  jv_free(format);
+  return NULL;
+}
+
 static jv f_strptime(jq_state *jq, jv a, jv b) {
   if (jv_get_kind(a) != JV_KIND_STRING || jv_get_kind(b) != JV_KIND_STRING) {
     return ret_error2(a, b, jv_string("strptime/1 requires string inputs and arguments"));
@@ -1683,7 +1730,8 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
 
   const char *input = jv_string_value(a);
   const char *fmt = jv_string_value(b);
-  const char *end = strptime(input, fmt, &tm);
+  int offset = 0;
+  const char *end = strptime_with_offset(input, fmt, &tm, &offset);
   if (end == NULL || (*end != '\0' && !isspace((unsigned char)*end))) {
     return ret_error2(a, b, jv_string_fmt("date \"%s\" does not match format \"%s\"", input, fmt));
   }
@@ -1718,6 +1766,8 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
   if (tm.tm_yday == 367 && tm.tm_mday != 0 && tm.tm_mon >= 0 && tm.tm_mon <= 11)
     set_tm_yday(&tm);
 #endif
+  if (offset)
+    iso8601_to_utc(&tm, offset);
   jv r = tm2jv(&tm, 0);
   if (*end != '\0')
     r = jv_array_append(r, jv_string(end));

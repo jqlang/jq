@@ -2046,6 +2046,15 @@ try strflocaltime("%c" * 10) catch .
 "2015-03-05T23:51:47Z"
 [[2015,2,5,23,51,47,4,63],1425599507]
 
+# Numeric UTC offsets in strptime
+map(strptime("%Y-%m-%dT%H:%M:%S%z"))
+["2020-10-15T17:30:00-0400","2020-10-15T17:30:00+0000","2024-03-01T00:15:30+0530","2021-01-01T00:15:30+05:45"]
+[[2020,9,15,21,30,0,4,288],[2020,9,15,17,30,0,4,288],[2024,1,29,18,45,30,4,59],[2020,11,31,18,30,30,4,365]]
+
+strptime("%C %z %y-%m-%d %H:%M %%z")
+"19 -0330 68-12-31 23:45 %z remainder"
+[1969,0,1,3,15,0,3,0," remainder"]
+
 # a format without a day of the month gives the first of the month
 [("2024-06" | strptime("%Y-%m")), ("2024" | strptime("%Y")) | ., todate]
 null
