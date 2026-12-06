@@ -640,6 +640,23 @@ if ! grep -q "circular import" $d/out; then
     exit 1
 fi
 
+# builtins_bind() parses only the definitions in src/builtin.jq that a program
+# reaches, using the index from scripts/gen_builtin_index.awk.  Check that each
+# definition compiles on its own, so that no dependency is missing.
+$JQ -nr -L "$JQBASEDIR/src" '"builtin" | modulemeta.defs[] | split("/")
+  | "\(.[0])\(if .[1] == "0" then "" else "(\([range(.[1]|tonumber)|"."]|join(";")))" end)"' \
+  > $d/builtin_calls
+if [ "$(wc -l < $d/builtin_calls)" -lt 50 ]; then
+  echo "Failed to list the definitions in src/builtin.jq" 1>&2
+  exit 1
+fi
+while read -r call; do
+  if ! $JQ -n "if false then $call else empty end" > /dev/null; then
+    echo "Failed to compile $call alone; see scripts/gen_builtin_index.awk" 1>&2
+    exit 1
+  fi
+done < $d/builtin_calls
+
 ## Halt
 
 if ! $VALGRIND $Q $JQ -n halt; then

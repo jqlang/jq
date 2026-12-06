@@ -35,12 +35,14 @@ ACLOCAL_AMFLAGS = -I config/m4
 # header file creation so we'll use good old make
 if MAINTAINER_MODE
 BUILT_SOURCES = src/lexer.h src/lexer.c src/parser.h src/parser.c \
-                src/builtin.inc src/config_opts.inc src/version.h
+                src/builtin.inc src/builtin_index.inc src/config_opts.inc \
+                src/version.h
 src/lexer.c: src/lexer.l
 	$(AM_V_LEX) flex -o src/lexer.c --header-file=src/lexer.h $<
 src/lexer.h: src/lexer.c
 else
-BUILT_SOURCES = src/builtin.inc src/config_opts.inc src/version.h
+BUILT_SOURCES = src/builtin.inc src/builtin_index.inc src/config_opts.inc \
+                src/version.h
 .y.c:
 	$(AM_V_YACC) [ "$(<D)" = "$(@D)" ] || cp $(<D)/$(@F) $@
 	$(AM_V_YACC) [ "$(<D)" = "$(@D)" ] || cp $(<D)/$(*F).h $*.h
@@ -127,9 +129,12 @@ src/builtin.inc: $(srcdir)/src/builtin.jq
 	    -e 's/ $$//' \
 	    -e 's/ 0/  0/g' \
 	    -e 's/ \([123456789]\)/ 0\1/g' > $@
-src/builtin.o: src/builtin.inc
+src/builtin_index.inc: $(srcdir)/src/builtin.jq $(srcdir)/scripts/gen_builtin_index.awk
+	mkdir -p src
+	$(AM_V_GEN) LC_ALL=C $(AWK) -f $(srcdir)/scripts/gen_builtin_index.awk $(srcdir)/src/builtin.jq > $@.tmp && mv $@.tmp $@
+src/builtin.o: src/builtin.inc src/builtin_index.inc
 
-CLEANFILES = src/version.h .remake-version-h src/builtin.inc src/config_opts.inc
+CLEANFILES = src/version.h .remake-version-h src/builtin.inc src/builtin_index.inc src/config_opts.inc
 
 bin_PROGRAMS = jq
 jq_SOURCES = src/main.c
@@ -241,6 +246,7 @@ DOC_FILES = docs/content docs/public docs/templates                     \
 EXTRA_DIST = $(DOC_FILES) $(man_MANS) $(TESTS) $(TEST_LOG_COMPILER)     \
         jq.1.prebuilt jq.spec src/lexer.c src/lexer.h src/parser.c      \
         src/parser.h src/version.h src/builtin.jq scripts/version       \
+        scripts/gen_builtin_index.awk                                  \
         libjq.pc src/jq.rc src/jq.exe.manifest tests/long-paths.ps1     \
         tests/modules/a.jq tests/modules/b/b.jq tests/modules/c/c.jq    \
         tests/modules/c/d.jq tests/modules/data.json                    \
