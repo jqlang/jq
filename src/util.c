@@ -334,6 +334,14 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
         fclose(state->current_input);
       }
       state->current_input = NULL;
+      // JSON input only: a stream that ended without a newline leaves the last
+      // token unfinished, so the next one needs a boundary before its bytes
+      // reach the parser (two files holding `1` and `2` parsed as `12`).
+      if (state->parser != NULL && state->mid_line && state->curr_file < state->nfiles) {
+        state->buf[0] = '\n';
+        state->buf_valid_len = 1;
+        return 0;
+      }
     }
     const char *f = next_file(state);
     if (f != NULL) {
