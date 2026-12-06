@@ -1593,6 +1593,10 @@ split("")
 "abc"
 ["a","b","c"]
 
+[.[] | split("")]
+["", "aé漢🙂e\u0301\u0000"]
+[[], ["a","é","漢","🙂","e","\u0301","\u0000"]]
+
 [.[]|ltrimstr("foo")]
 ["fo", "foo", "barfoo", "foobar", "afoo"]
 ["fo","","barfoo","bar","afoo"]
