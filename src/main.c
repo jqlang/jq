@@ -496,7 +496,9 @@ int main(int argc, char* argv[]) {
             jv data = jv_load_file(argv[i+2], raw);
             if (!jv_is_valid(data)) {
               data = jv_invalid_get_msg(data);
-              fprintf(stderr, "jq: Bad JSON in --%s %s %s: %s\n", which,
+              // The message from jv_load_file already says whether the file
+              // could not be read or what the parse error was.
+              fprintf(stderr, "jq: Failed to load --%s %s %s: %s\n", which,
                       argv[i+1], argv[i+2], jv_string_value(data));
               jv_free(data);
               ret = JQ_ERROR_SYSTEM;
