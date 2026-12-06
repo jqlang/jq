@@ -82,6 +82,13 @@ $VALGRIND $Q $JQ -ce -s '. == [1,2]' $d/noeol1.json $d/noeol2.json
 printf '1e' > $d/noeol3.json
 $VALGRIND $Q $JQ -ne '[inputs]' $d/noeol3.json $d/noeol2.json && exit 1
 
+## Test that a buffer-sized last chunk is not fused with the next file (#3758)
+printf '%4090s1' '' > $d/noeol4.json
+$VALGRIND $Q $JQ -ne '[inputs] == [1,2]' $d/noeol4.json $d/noeol2.json
+
+## Test that a file read from stdin is not fused with the next one (#3758)
+printf '1' | $VALGRIND $Q $JQ -ne '[inputs] == [1,2]' - $d/noeol2.json
+
 ## Test that --run-tests reports failures (#2765)
 cat > $d/passing.test <<'EOF'
 .
