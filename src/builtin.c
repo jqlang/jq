@@ -1733,6 +1733,19 @@ static jv f_fromdateiso8601(jq_state *jq, jv a) {
   return jv_number(t);
 }
 
+/*
+ * Moves the whole units of a broken-down time field that does not fit in an
+ * int into the next larger field, so that, for example, 3e9 seconds becomes
+ * 5e7 minutes instead of being clamped.
+ */
+static void carry_time_field(double *field, double *next, double unit, double units_per_next) {
+  if (*field < INT_MIN || *field > INT_MAX) {
+    double carry = floor(*field / unit);
+    *field -= carry * unit;
+    *next += carry * units_per_next;
+  }
+}
+
 static int jv2tm(jv a, struct tm *tm, int localtime) {
   memset(tm, 0, sizeof(*tm));
   static const size_t offsets[] = {
@@ -1746,24 +1759,40 @@ static int jv2tm(jv a, struct tm *tm, int localtime) {
     offsetof(struct tm, tm_yday),
   };
 
-  for (size_t i = 0; i < (sizeof offsets / sizeof *offsets); ++i) {
+  enum { YEAR, MON, MDAY, HOUR, MIN, SEC, NFIELDS = sizeof offsets / sizeof *offsets };
+  double fields[NFIELDS] = {0};
+  for (size_t i = 0; i < NFIELDS; ++i) {
     jv n = jv_array_get(jv_copy(a), i);
     if (!jv_is_valid(n))
       break;
-    if (jv_get_kind(n) != JV_KIND_NUMBER || jvp_number_is_nan(n)) {
+    if (jv_get_kind(n) != JV_KIND_NUMBER || jvp_number_is_nan(n) ||
+        isinf(jv_number_value(n))) {
       jv_free(a);
       jv_free(n);
       return 0;
     }
-    double d = jv_number_value(n);
-    if (i == 0) /* year */
-      d -= 1900;
+    fields[i] = jv_number_value(n);
+    if (i == YEAR)
+      fields[i] -= 1900;
     jv_free(n);
-    if (d < INT_MIN || d > INT_MAX) {
+  }
+
+  carry_time_field(&fields[SEC], &fields[MIN], 60, 1);
+  carry_time_field(&fields[MIN], &fields[HOUR], 60, 1);
+  carry_time_field(&fields[HOUR], &fields[MDAY], 24, 1);
+  /* Every 400 years of the Gregorian calendar have 146097 days. Day 1 is the
+   * first of the month, so carry whole cycles of the days after it. */
+  fields[MDAY] -= 1;
+  carry_time_field(&fields[MDAY], &fields[YEAR], 146097, 400);
+  fields[MDAY] += 1;
+  carry_time_field(&fields[MON], &fields[YEAR], 12, 1);
+
+  for (size_t i = 0; i < NFIELDS; ++i) {
+    if (fields[i] < INT_MIN || fields[i] > INT_MAX) {
       jv_free(a);
       return 0;
     }
-    *(int *)((void *)tm + offsets[i]) = (int)d;
+    *(int *)((void *)tm + offsets[i]) = (int)fields[i];
   }
 
   if (localtime) {
