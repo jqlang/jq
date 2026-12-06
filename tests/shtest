@@ -1105,18 +1105,25 @@ if $JQ -nf "$d/nul_modulemeta.jq" >/dev/null 2>/dev/null; then
   exit 1
 fi
 
-# --rawfile does not parse JSON, so its errors must not say "Bad JSON"
+# --rawfile and --slurpfile report a failure to load the file consistently,
+# without claiming that an unreadable file contains bad JSON
 if $VALGRIND $JQ -n --rawfile x "$d/does-not-exist" '$x' >/dev/null 2>$d/err; then
   printf 'Error expected for --rawfile with a missing file\n' 1>&2
   exit 1
 fi
 # MSYS/MinGW converts "$d/..." to a native Windows path when passing it to
 # jq.exe, so match on the file name rather than the full path.
-grep -q "^jq: Failed to read --rawfile x .*does-not-exist: " $d/err
+grep -q "^jq: Failed to load --rawfile x .*does-not-exist: Could not open " $d/err
 if $VALGRIND $JQ -n --slurpfile x "$d/does-not-exist" '$x' >/dev/null 2>$d/err; then
   printf 'Error expected for --slurpfile with a missing file\n' 1>&2
   exit 1
 fi
-grep -q "^jq: Bad JSON in --slurpfile x .*does-not-exist: " $d/err
+grep -q "^jq: Failed to load --slurpfile x .*does-not-exist: Could not open " $d/err
+printf '[1,' > $d/truncated.json
+if $VALGRIND $JQ -n --slurpfile x $d/truncated.json '$x' >/dev/null 2>$d/err; then
+  printf 'Error expected for --slurpfile with a truncated JSON file\n' 1>&2
+  exit 1
+fi
+grep -q "^jq: Failed to load --slurpfile x .*truncated.json: Unfinished JSON term" $d/err
 
 exit 0
