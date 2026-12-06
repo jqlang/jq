@@ -247,6 +247,8 @@ EXTRA_DIST = $(DOC_FILES) $(man_MANS) $(TESTS) $(TEST_LOG_COMPILER)     \
         tests/modules/deep1.jq tests/modules/deep2a.jq                  \
         tests/modules/deep2b.jq tests/modules/deep3.jq                  \
         tests/modules/home1/.jq tests/modules/home2/.jq/g.jq            \
+        tests/modules/home3/.config/jq/cfg.jq                           \
+        tests/modules/home3/.jq/priority_test.jq                        \
         tests/modules/lib/jq/e/e.jq tests/modules/lib/jq/f.jq           \
         tests/modules/shadow1.jq tests/modules/shadow2.jq               \
         tests/modules/syntaxerror/syntaxerror.jq                        \
@@ -256,6 +258,8 @@ EXTRA_DIST = $(DOC_FILES) $(man_MANS) $(TESTS) $(TEST_LOG_COMPILER)     \
         tests/modules/test_bind_order2.jq                               \
         tests/modules/cycle_a.jq tests/modules/cycle_b.jq               \
         tests/modules/cycle_self.jq                                     \
+        tests/modules/xdg1/jq/xdg.jq                                    \
+        tests/modules/xdg2/jq/priority_test.jq                          \
         tests/onig.supp tests/local.supp                                \
         tests/setup tests/torture/input0.json                           \
         tests/optional.test tests/man.test tests/manonig.test           \
