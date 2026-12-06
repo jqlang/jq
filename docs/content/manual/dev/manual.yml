@@ -1181,10 +1181,16 @@ sections:
           `from_entries` accepts `"key"`, `"Key"`, `"name"`, `"Name"`,
           `"value"`, and `"Value"` as keys.
 
+          `to_entries` also accepts an array, using the index of each
+          element as its `key`.
+
         examples:
           - program: 'to_entries'
             input: '{"a": 1, "b": 2}'
             output: ['[{"key":"a", "value":1}, {"key":"b", "value":2}]']
+          - program: 'to_entries'
+            input: '["a", "b", "c"]'
+            output: ['[{"key":0,"value":"a"}, {"key":1,"value":"b"}, {"key":2,"value":"c"}]']
           - program: 'from_entries'
             input: '[{"key":"a", "value":1}, {"key":"b", "value":2}]'
             output: ['{"a": 1, "b": 2}']

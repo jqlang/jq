@@ -1213,6 +1213,9 @@ These functions convert between an object and an array of key\-value pairs\. If 
 .P
 \fBfrom_entries\fR does the opposite conversion, and \fBwith_entries(f)\fR is a shorthand for \fBto_entries | map(f) | from_entries\fR, useful for doing some operation to all keys and values of an object\. \fBfrom_entries\fR accepts \fB"key"\fR, \fB"Key"\fR, \fB"name"\fR, \fB"Name"\fR, \fB"value"\fR, and \fB"Value"\fR as keys\.
 .
+.P
+\fBto_entries\fR also accepts an array, using the index of each element as its \fBkey\fR\.
+.
 .IP "" 4
 .
 .nf
@@ -1220,6 +1223,10 @@ These functions convert between an object and an array of key\-value pairs\. If 
 jq \'to_entries\'
    {"a": 1, "b": 2}
 => [{"key":"a", "value":1}, {"key":"b", "value":2}]
+
+jq \'to_entries\'
+   ["a", "b", "c"]
+=> [{"key":0,"value":"a"}, {"key":1,"value":"b"}, {"key":2,"value":"c"}]
 
 jq \'from_entries\'
    [{"key":"a", "value":1}, {"key":"b", "value":2}]
