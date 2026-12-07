@@ -216,17 +216,16 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
       ret = JQ_OK;
     else if (jv_get_kind(exit_code) == JV_KIND_NUMBER) {
       double code = jv_number_value(exit_code);
-      // Casting NaN or a value outside int is undefined. A status whose
-      // low 8 bits are 0 (256, -256) would also look like success.
+      // Check the range before converting to int.
       if (!isfinite(code) || code > (double)INT_MAX || code < (double)INT_MIN) {
         ret = JQ_ERROR_UNKNOWN;
       } else {
         int status = (int)code;
-        if (status < 0 || status > 255)
-          status &= 0xff;
-        if (status == 0 && code != 0.0)
-          status = JQ_ERROR_UNKNOWN;
-        ret = status;
+        // Keep the low 8 bits, like exit(3) does on POSIX systems.
+        ret = (unsigned int)status & 0xff;
+        // A nonzero status such as 256 must not look like success.
+        if (ret == 0 && status != 0)
+          ret = JQ_ERROR_UNKNOWN;
       }
     } else
       ret = JQ_ERROR_UNKNOWN;
