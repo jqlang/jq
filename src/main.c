@@ -91,6 +91,7 @@ static void usage(int code, int keep_it_short) {
       "      --stream-errors       implies --stream and report parse error as\n"
       "                            an array;\n"
       "      --seq                 parse input/output as application/json-seq;\n"
+      "      --strip-comments      accept and strip comments from input;\n"
       "  -f, --from-file           load the filter from a file;\n"
       "  -L, --library-path dir    search modules from the directory;\n"
       "      --arg name value      set $name to the string value;\n"
@@ -451,6 +452,8 @@ int main(int argc, char* argv[]) {
           i++;
         } else if (isoption(&text, 0, "seq", is_short)) {
           options |= SEQ;
+        } else if (isoption(&text, 0, "strip-comments", is_short)) {
+          parser_flags |= JV_PARSE_STRIP_COMMENTS;
         } else if (isoption(&text, 0, "stream", is_short)) {
           parser_flags |= JV_PARSE_STREAMING;
         } else if (isoption(&text, 0, "stream-errors", is_short)) {
