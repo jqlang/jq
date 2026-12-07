@@ -2167,6 +2167,17 @@ static block gen_last_1(void) {
                      gen_op_bound(LOADVN, last_var)));
 }
 
+static block gen_range(block start, block end, block step) {
+  block rangevar = gen_op_var_fresh(STOREV, "rangevar");
+  return BLOCK(step,
+               gen_op_simple(DUP),
+               end,
+               gen_op_simple(DUP),
+               start,
+               rangevar,
+               gen_op_bound(RANGE, rangevar));
+}
+
 struct bytecoded_builtin { const char* name; block code; };
 static block bind_bytecoded_builtins(block b) {
   block builtins = gen_noop();
@@ -2194,21 +2205,24 @@ static block bind_bytecoded_builtins(block b) {
                                               builtin_def_1arg[i].code));
     }
   }
-  {
-    block rangevar = gen_op_var_fresh(STOREV, "rangevar");
-    builtins = BLOCK(builtins,
-        gen_function("range",
-                     BLOCK(gen_param_regular("start"),
-                           gen_param_regular("end"),
-                           gen_param_regular("step")),
-                     BLOCK(gen_op_unbound(LOADV, "step"),
-                           gen_op_simple(DUP),
-                           gen_op_unbound(LOADV, "end"),
-                           gen_op_simple(DUP),
-                           gen_op_unbound(LOADV, "start"),
-                           rangevar,
-                           gen_op_bound(RANGE, rangevar))));
-  }
+  builtins = BLOCK(builtins,
+      gen_function("range", gen_param_regular("end"),
+                   gen_range(gen_const(jv_number(0)),
+                             gen_op_unbound(LOADV, "end"),
+                             gen_const(jv_number(1)))),
+      gen_function("range",
+                   BLOCK(gen_param_regular("start"),
+                         gen_param_regular("end")),
+                   gen_range(gen_op_unbound(LOADV, "start"),
+                             gen_op_unbound(LOADV, "end"),
+                             gen_const(jv_number(1)))),
+      gen_function("range",
+                   BLOCK(gen_param_regular("start"),
+                         gen_param_regular("end"),
+                         gen_param_regular("step")),
+                   gen_range(gen_op_unbound(LOADV, "start"),
+                             gen_op_unbound(LOADV, "end"),
+                             gen_op_unbound(LOADV, "step"))));
   return BLOCK(builtins, b);
 }
 
