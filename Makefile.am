@@ -166,6 +166,13 @@ endif
 # allows us to ensure that the tests are up-to-date if the manual has been updated
 check_DATA = tests/man.test
 
+.PHONY: compile-check run-check
+compile-check: all
+compile-check run-check:
+	@rules=`cd "$(srcdir)/config" && pwd`/check.mk; \
+	  PATH="$$(pwd):$$PATH" $(MAKE) $(AM_MAKEFLAGS) -f Makefile -f "$$rules" \
+	    check_rules="$$rules" check_phase=$@ abs_builddir="$$(pwd)" $@-local
+
 ### Building the man tests
 
 # We use the examples in the manual as additional tests, to ensure they always work.
@@ -238,7 +245,7 @@ DOC_FILES = docs/content docs/public docs/templates                     \
         docs/build_mantests.py docs/build_website.py docs/README.md     \
         docs/validate_manual_schema.py docs/manual_schema.yml
 
-EXTRA_DIST = $(DOC_FILES) $(man_MANS) $(TESTS) $(TEST_LOG_COMPILER)     \
+EXTRA_DIST = config/check.mk $(DOC_FILES) $(man_MANS) $(TESTS) $(TEST_LOG_COMPILER)     \
         jq.1.prebuilt jq.spec src/lexer.c src/lexer.h src/parser.c      \
         src/parser.h src/version.h src/builtin.jq scripts/version       \
         libjq.pc src/jq.rc src/jq.exe.manifest tests/long-paths.ps1     \
