@@ -144,7 +144,7 @@ static jv jv_basename(jv name) {
   return res;
 }
 
-// Asummes validated relative path to module
+// Assumes validated relative path to module
 static jv find_lib(jq_state *jq, jv rel_path, jv search, const char *suffix, jv jq_origin, jv lib_origin) {
   if (!jv_is_valid(rel_path)) {
     jv_free(search);
@@ -373,7 +373,7 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
     // import "foo" as $bar;
     program = gen_const_global(jv_copy(data), as);
     state_idx = lib_state->ct++;
-    lib_state->entries = jv_mem_realloc(lib_state->entries, lib_state->ct * sizeof(struct lib_entry));
+    lib_state->entries = jv_mem_reallocarray(lib_state->entries, lib_state->ct, sizeof(struct lib_entry));
     lib_state->entries[state_idx].name = strdup(jv_string_value(lib_path));
     lib_state->entries[state_idx].def = program;
   } else {
@@ -400,7 +400,7 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
       // its dependencies failed, so that other importers reuse this entry
       // rather than loading and diagnosing the same library again.
       state_idx = lib_state->ct++;
-      lib_state->entries = jv_mem_realloc(lib_state->entries, lib_state->ct * sizeof(struct lib_entry));
+      lib_state->entries = jv_mem_reallocarray(lib_state->entries, lib_state->ct, sizeof(struct lib_entry));
       lib_state->entries[state_idx].name = strdup(jv_string_value(lib_path));
       lib_state->entries[state_idx].def = program;
     }

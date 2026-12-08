@@ -5,6 +5,8 @@
 #ifdef HAVE_SETLOCALE
 #include <locale.h>
 #endif
+#include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -213,11 +215,18 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
     if (!jv_is_valid(exit_code))
       ret = JQ_OK;
     else if (jv_get_kind(exit_code) == JV_KIND_NUMBER) {
-      ret = jv_number_value(exit_code);
-      // Negative values would be mistaken for JQ_OK_NULL_KIND and friends,
-      // so keep the low 8 bits, like exit(3) does on POSIX systems.
-      if (ret < 0)
-        ret &= 0xff;
+      double code = jv_number_value(exit_code);
+      // Check the range before converting to int.
+      if (!isfinite(code) || code > (double)INT_MAX || code < (double)INT_MIN) {
+        ret = JQ_ERROR_UNKNOWN;
+      } else {
+        int status = (int)code;
+        // Keep the low 8 bits, like exit(3) does on POSIX systems.
+        ret = (unsigned int)status & 0xff;
+        // A nonzero status such as 256 must not look like success.
+        if (ret == 0 && status != 0)
+          ret = JQ_ERROR_UNKNOWN;
+      }
     } else
       ret = JQ_ERROR_UNKNOWN;
     jv_free(exit_code);
@@ -496,7 +505,9 @@ int main(int argc, char* argv[]) {
             jv data = jv_load_file(argv[i+2], raw);
             if (!jv_is_valid(data)) {
               data = jv_invalid_get_msg(data);
-              fprintf(stderr, "jq: Bad JSON in --%s %s %s: %s\n", which,
+              // The message from jv_load_file already says whether the file
+              // could not be read or what the parse error was.
+              fprintf(stderr, "jq: Failed to load --%s %s %s: %s\n", which,
                       argv[i+1], argv[i+2], jv_string_value(data));
               jv_free(data);
               ret = JQ_ERROR_SYSTEM;

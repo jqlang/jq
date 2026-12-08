@@ -70,6 +70,25 @@ $VALGRIND $Q $JQ -Rne '[inputs] == ["[{\"foo\": 1}", ",{\"foo\": 2}", "]", "[{\"
 $VALGRIND $Q $JQ -ne --slurpfile x $d/bom1.json '$x == [[{"foo":1},{"foo":2}]]'
 $VALGRIND $Q $JQ -ne --rawfile x $d/bom1.json '$x == "[{\"foo\": 1}\n,{\"foo\": 2}\n]\n"'
 
+## Test non-ASCII environment variables (Windows has them in UTF-16)
+JQ_ENV_TEST=$(printf '\303\251\346\227\245') \
+  $VALGRIND $Q $JQ -ne '$ENV.JQ_ENV_TEST == "é日" and env.JQ_ENV_TEST == "é日"'
+
+## Test that a file without a trailing newline is not fused with the next one (#3758)
+printf '1' > $d/noeol1.json
+printf '2' > $d/noeol2.json
+$VALGRIND $Q $JQ -ne '[inputs] == [1,2]' $d/noeol1.json $d/noeol2.json
+$VALGRIND $Q $JQ -ce -s '. == [1,2]' $d/noeol1.json $d/noeol2.json
+printf '1e' > $d/noeol3.json
+$VALGRIND $Q $JQ -ne '[inputs]' $d/noeol3.json $d/noeol2.json && exit 1
+
+## Test that a buffer-sized last chunk is not fused with the next file (#3758)
+printf '%4090s1' '' > $d/noeol4.json
+$VALGRIND $Q $JQ -ne '[inputs] == [1,2]' $d/noeol4.json $d/noeol2.json
+
+## Test that a file read from stdin is not fused with the next one (#3758)
+printf '1' | $VALGRIND $Q $JQ -ne '[inputs] == [1,2]' - $d/noeol2.json
+
 ## Test that --run-tests reports failures (#2765)
 cat > $d/passing.test <<'EOF'
 .
@@ -149,12 +168,43 @@ EOF
 printf '1\0362 3\n[0,1\036[4,5]true"ab"{"c":4\036{}{"d":5,"e":6"false\n\036null'|$VALGRIND $Q $JQ -ces --seq '. == [2,3,[4,5],true,"ab",{},null]' > /dev/null 2> $d/out
 cmp $d/out $d/expected
 
+# An RS after whitespace in an array or object, or inside a string, also
+# truncates the text (#1775)
+cat > $d/expected <<EOF
+jq: ignoring parse error: Truncated value at line 1, column 9
+jq: ignoring parse error: Truncated value at line 1, column 16
+jq: ignoring parse error: Truncated value at line 1, column 18
+jq: ignoring parse error: Truncated value at line 1, column 22
+EOF
+printf '\0361 \036[1, \036{"a": \036"\036"12\036"ok"\n' | $VALGRIND $Q $JQ -ces --seq '. == [1,"ok"]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+cat > $d/expected <<EOF
+jq: ignoring parse error: Truncated value at line 1, column 3
+jq: ignoring parse error: Truncated value at line 1, column 7
+jq: ignoring parse error: Truncated value at line 1, column 11
+jq: ignoring parse error: Truncated value at line 1, column 15
+EOF
+printf '\036"\036"12\036"ab\036"a\\\036"ok"\n' | $VALGRIND $Q $JQ -ces --seq --stream '. == [[[],"ok"]]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
 # A syntax error skips the rest of the text, up to the next RS
 cat > $d/expected <<EOF
 jq: ignoring parse error: Invalid numeric literal at line 1, column 8 (need RS to resync)
 jq: ignoring parse error: Unmatched '}' at line 2, column 5 (need RS to resync)
 EOF
 printf '\036{"a":x,"b":7}\n\036[1,}2\n\0363\n' | $VALGRIND $Q $JQ -ces --seq '. == [3]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+# The skipped rest of a broken last text is not reported again at EOF
+cat > $d/expected <<EOF
+jq: ignoring parse error: Invalid numeric literal at line 2, column 8 (need RS to resync)
+EOF
+printf '\0361\n\036{"a":x}\n' | $VALGRIND $Q $JQ -ces --seq '. == [1]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+printf '\036["Invalid numeric literal at line 1, column 8 (need RS to resync)",["a"]]\n' > $d/expected
+printf '\036{"a":x}\n' | $VALGRIND $Q $JQ -c --seq --stream-errors . > $d/out 2>&1
 cmp $d/out $d/expected
 
 # Note that here jq sees no inputs at all but it still succeeds because
@@ -412,6 +462,19 @@ cat > $d/expected <<'EOF'
 EOF
 cmp $d/out $d/expected
 
+# --slurpfile must finalize the parser when EOF follows a full read buffer.
+for size in 4095 4096 4097 8192; do
+  for value in 1 true false null; do
+    printf '%*s%s' "$((size - ${#value}))" '' "$value" > $d/boundary.json
+    $VALGRIND $Q $JQ -ne --slurpfile x $d/boundary.json --argjson expected "$value" '$x == [$expected]'
+  done
+  for value in '[' '{"x":' '"abc' '1e'; do
+    printf '%*s%s' "$((size - ${#value}))" '' "$value" > $d/boundary.json
+    $VALGRIND $Q $JQ -n --slurpfile x $d/boundary.json '$x' > $d/out 2> $d/err && ret=0 || ret=$?
+    [ "$ret" -eq 2 ]
+  done
+done
+
 # --args, --jsonargs, $ARGS.positional
 $VALGRIND $JQ -n -c --args '$ARGS.positional' foo bar baz > $d/out
 printf '["foo","bar","baz"]\n' > $d/expected
@@ -606,6 +669,20 @@ for opt in '' -e; do
         exit 1
     fi
 done
+# Nonzero integer statuses with zero low bits and invalid codes exit with 5.
+for code in 256 -256 nan infinite -infinite 1e20 -1e20; do
+    if $VALGRIND $Q $VG_EXIT0 $JQ -n "halt_error($code)"; then
+        echo "jq halt_error($code) didn't work as expected" 1>&2
+        exit 1
+    elif [ $? -ne 5 ]; then
+        echo "jq halt_error($code) had wrong error code" 1>&2
+        exit 1
+    fi
+done
+if ! $VALGRIND $Q $VG_EXIT0 $JQ -n 'halt_error(0.5)'; then
+    echo "jq halt_error(0.5) had wrong error code" 1>&2
+    exit 1
+fi
 if [ -n "$($VALGRIND $Q $JQ -n 'halt_error(1)' 2>&1)" ]; then
     echo "jq halt_error(1) had unexpected output" 1>&2
     exit 1
@@ -1053,6 +1130,24 @@ printf '[\n      {\n            "a": 1\n      }\n]\n' > $d/expected
 $JQ --indent 6 -n "[{a:1}]" > $d/out
 cmp $d/out $d/expected
 
+# Indentation deeper than the chunks put_indent() writes at once
+{
+  for i in 0 1 2 3 4 5; do printf '%*s[\n' $((i * 7)) ''; done
+  printf '%*s1\n' 42 ''
+  for i in 5 4 3 2 1 0; do printf '%*s]\n' $((i * 7)) ''; done
+} > $d/expected
+$JQ --indent 7 -n "[[[[[[1]]]]]]" > $d/out
+cmp $d/out $d/expected
+
+tabs() { i=0; while [ $i -lt $1 ]; do printf '\t'; i=$((i + 1)); done; }
+{
+  for n in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do tabs $n; printf '[\n'; done
+  tabs 18; printf '1\n'
+  for n in 17 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0; do tabs $n; printf ']\n'; done
+} > $d/expected
+$JQ --tab -n "[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]" > $d/out
+cmp $d/out $d/expected
+
 if ! $msys && ! $mingw; then
   # Test handling of timezones -- #2429, #2475
   if ! r=$(TZ=Asia/Tokyo $JQ -rn '1731627341 | strflocaltime("%F %T %z %Z")') \
@@ -1160,5 +1255,26 @@ if $JQ -nf "$d/nul_modulemeta.jq" >/dev/null 2>/dev/null; then
   printf 'Error expected for modulemeta with NUL bytes\n' 1>&2
   exit 1
 fi
+
+# --rawfile and --slurpfile report a failure to load the file consistently,
+# without claiming that an unreadable file contains bad JSON
+if $VALGRIND $JQ -n --rawfile x "$d/does-not-exist" '$x' >/dev/null 2>$d/err; then
+  printf 'Error expected for --rawfile with a missing file\n' 1>&2
+  exit 1
+fi
+# MSYS/MinGW converts "$d/..." to a native Windows path when passing it to
+# jq.exe, so match on the file name rather than the full path.
+grep -q "^jq: Failed to load --rawfile x .*does-not-exist: Could not open " $d/err
+if $VALGRIND $JQ -n --slurpfile x "$d/does-not-exist" '$x' >/dev/null 2>$d/err; then
+  printf 'Error expected for --slurpfile with a missing file\n' 1>&2
+  exit 1
+fi
+grep -q "^jq: Failed to load --slurpfile x .*does-not-exist: Could not open " $d/err
+printf '[1,' > $d/truncated.json
+if $VALGRIND $JQ -n --slurpfile x $d/truncated.json '$x' >/dev/null 2>$d/err; then
+  printf 'Error expected for --slurpfile with a truncated JSON file\n' 1>&2
+  exit 1
+fi
+grep -q "^jq: Failed to load --slurpfile x .*truncated.json: Unfinished JSON term" $d/err
 
 exit 0

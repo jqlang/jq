@@ -503,6 +503,15 @@ flatten(3,2,1)
 "abcdefghi"
 ["","","abcdefg","hi","",""]
 
+# Extending an array slice should not expose elements past the slice (#3022)
+[range(10)] | .[0:3] | .[5] = true
+null
+[0,1,2,null,null,true]
+
+[range(6) | {index: .}] | .[1:3] | .[5] = true
+null
+[{"index":1},{"index":2},null,null,null,true]
+
 del(.[2:4],.[0],.[-2:])
 [0,1,2,3,4,5,6,7]
 [1,4,5]
@@ -2544,6 +2553,14 @@ true
 [9007199254740992,"9007199254740992",true]
 [9007199254740992,"9007199254740992",true]
 [13911860366432392,"13911860366432392",true]
+
+# Literals with more than 17 significant digits round to the nearest double
+.[] * 1 | tostring
+[100000000000000041, -12345678901234565.4, 9007199254740993.000000000000001, 1.00000000000000011102230246251565404236316680908203125001]
+"100000000000000050"
+"-12345678901234566"
+"9007199254740994"
+"1.0000000000000002"
 
 # abs, fabs, length
 abs

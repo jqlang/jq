@@ -816,7 +816,8 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
     uint32_t ri = 0;
     int input_bytes_read=0;
     uint32_t code = 0;
-    for (int i=0; i<len && data[i] != '='; i++) {
+    int i;
+    for (i=0; i<len && data[i] != '='; i++) {
       if (BASE64_DECODE_TABLE[data[i]] == BASE64_INVALID_ENTRY) {
         free(result);
         return type_error(input, "is not valid base64 data");
@@ -832,6 +833,13 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
         result[ri++] = code & 0xFF;
         input_bytes_read = 0;
         code = 0;
+      }
+    }
+    // Only padding may follow the first '='
+    for (; i<len; i++) {
+      if (data[i] != '=') {
+        free(result);
+        return type_error(input, "is not valid base64 data");
       }
     }
     if (input_bytes_read == 3) {
@@ -1304,24 +1312,9 @@ static jv f_error(jq_state *jq, jv input) {
   return jv_invalid_with_msg(input);
 }
 
-// FIXME Should autoconf check for this!
-#ifndef WIN32
-extern char **environ;
-#endif
-
 static jv f_env(jq_state *jq, jv input) {
   jv_free(input);
-  jv env = jv_object();
-  const char *var, *val;
-  for (char **e = environ; *e != NULL; e++) {
-    var = e[0];
-    val = strchr(e[0], '=');
-    if (val == NULL)
-      env = jv_object_set(env, jv_string(var), jv_null());
-    else if (val - var < INT_MAX)
-      env = jv_object_set(env, jv_string_sized(var, val - var), jv_string(val + 1));
-  }
-  return env;
+  return get_env();
 }
 
 static jv f_halt(jq_state *jq, jv input) {
@@ -2174,6 +2167,17 @@ static block gen_last_1(void) {
                      gen_op_bound(LOADVN, last_var)));
 }
 
+static block gen_range(block start, block end, block step) {
+  block rangevar = gen_op_var_fresh(STOREV, "rangevar");
+  return BLOCK(step,
+               gen_op_simple(DUP),
+               end,
+               gen_op_simple(DUP),
+               start,
+               rangevar,
+               gen_op_bound(RANGE, rangevar));
+}
+
 struct bytecoded_builtin { const char* name; block code; };
 static block bind_bytecoded_builtins(block b) {
   block builtins = gen_noop();
@@ -2201,21 +2205,24 @@ static block bind_bytecoded_builtins(block b) {
                                               builtin_def_1arg[i].code));
     }
   }
-  {
-    block rangevar = gen_op_var_fresh(STOREV, "rangevar");
-    builtins = BLOCK(builtins,
-        gen_function("range",
-                     BLOCK(gen_param_regular("start"),
-                           gen_param_regular("end"),
-                           gen_param_regular("step")),
-                     BLOCK(gen_op_unbound(LOADV, "step"),
-                           gen_op_simple(DUP),
-                           gen_op_unbound(LOADV, "end"),
-                           gen_op_simple(DUP),
-                           gen_op_unbound(LOADV, "start"),
-                           rangevar,
-                           gen_op_bound(RANGE, rangevar))));
-  }
+  builtins = BLOCK(builtins,
+      gen_function("range", gen_param_regular("end"),
+                   gen_range(gen_const(jv_number(0)),
+                             gen_op_unbound(LOADV, "end"),
+                             gen_const(jv_number(1)))),
+      gen_function("range",
+                   BLOCK(gen_param_regular("start"),
+                         gen_param_regular("end")),
+                   gen_range(gen_op_unbound(LOADV, "start"),
+                             gen_op_unbound(LOADV, "end"),
+                             gen_const(jv_number(1)))),
+      gen_function("range",
+                   BLOCK(gen_param_regular("start"),
+                         gen_param_regular("end"),
+                         gen_param_regular("step")),
+                   gen_range(gen_op_unbound(LOADV, "start"),
+                             gen_op_unbound(LOADV, "end"),
+                             gen_op_unbound(LOADV, "step"))));
   return BLOCK(builtins, b);
 }
 
