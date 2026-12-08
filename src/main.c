@@ -698,9 +698,12 @@ int main(int argc, char* argv[]) {
     while (jq_util_input_errors(input_state) == 0 &&
            (jv_is_valid((value = jq_util_input_next_input(input_state))) || jv_invalid_has_msg(jv_copy(value)))) {
       if (jv_is_valid(value)) {
-        ret = process(jq, value, jq_flags, dumpopts, options);
-        if (ret <= 0 && ret != JQ_OK_NO_OUTPUT)
-          last_result = (ret != JQ_OK_NULL_KIND);
+        int status = process(jq, value, jq_flags, dumpopts, options);
+        if (status <= 0 && status != JQ_OK_NO_OUTPUT)
+          last_result = (status != JQ_OK_NULL_KIND);
+        // Keep an earlier error unless the program halted explicitly.
+        if (ret <= 0 || jq_halted(jq))
+          ret = status;
         if (jq_halted(jq))
           break;
         continue;
