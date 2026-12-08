@@ -1672,32 +1672,28 @@ static void set_tm_yday(struct tm *tm) {
 
 static jv f_gmtime(jq_state *jq, jv a);
 
-/* A conversion specifier that is exactly "%s", not "%%" and not flagged. */
-static int fmt_has_bare_epoch_seconds(const char *fmt) {
+/* The next bare %s, or NULL. %% and flagged forms such as %0s are not bare. */
+static const char *next_bare_epoch_seconds(const char *fmt) {
   for (const char *p = fmt; (p = strchr(p, '%')) != NULL; p++) {
     if (p[1] == '%') {
       p++;
       continue;
     }
     if (p[1] == 's')
-      return 1;
+      return p;
   }
-  return 0;
+  return NULL;
+}
+
+static int fmt_has_bare_epoch_seconds(const char *fmt) {
+  return next_bare_epoch_seconds(fmt) != NULL;
 }
 
 /* Replace each bare %s with secs. Flagged forms such as %0s are left alone. */
 static jv replace_bare_epoch_seconds(const char *fmt, time_t secs) {
   jv out = jv_string("");
   const char *start = fmt;
-  for (const char *p = fmt; (p = strchr(p, '%')) != NULL; ) {
-    if (p[1] == '%') {
-      p += 2;
-      continue;
-    }
-    if (p[1] != 's') {
-      p++;
-      continue;
-    }
+  for (const char *p = fmt; (p = next_bare_epoch_seconds(p)) != NULL; ) {
     out = jv_string_append_buf(out, start, (int)(p - start));
     out = jv_string_concat(out, jv_string_fmt("%lld", (long long)secs));
     p += 2;
@@ -1759,9 +1755,23 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
   if (epoch_seconds) {
     /*
      * strptime() converts %s as local time, but strptime/1 returns UTC.
-     * Keep tm_isdst: during a DST fold the same wall time is two epochs.
+     * tm_gmtoff is the offset it used. Read that before my_mktime(), which
+     * overwrites it. tm_isdst does not recover a change of standard offset.
      */
-    r = f_gmtime(jq, jv_number((double)mktime(&tm)));
+    time_t secs;
+#if defined(HAVE_TM_TM_GMT_OFF) || defined(HAVE_TM___TM_GMT_OFF)
+#ifdef HAVE_TM_TM_GMT_OFF
+    long gmtoff = tm.tm_gmtoff;
+#else
+    long gmtoff = tm.__tm_gmtoff;
+#endif
+    secs = my_mktime(&tm);
+    if (!(secs == (time_t)-1 && tm.tm_wday == -1))
+      secs -= gmtoff;
+#else
+    secs = mktime(&tm);
+#endif
+    r = f_gmtime(jq, jv_number((double)secs));
     if (!jv_is_valid(r)) {
       jv_free(a);
       return r;

@@ -1183,6 +1183,13 @@ if ! $msys && ! $mingw; then
     echo "strptime(\"%s\") depends on the local time zone: $r"
     exit 1
   fi
+
+  # A change of standard offset is not a DST fold.
+  if ! r=$(TZ=Europe/Volgograd $JQ -nc '"1609020000" | strptime("%s") | mktime') \
+    || [ "$r" != "1609020000" ]; then
+    echo "strptime(\"%s\") depends on the local time zone: $r"
+    exit 1
+  fi
 fi
 
 # Test ARG_NEWCLOSURE overflow protection (issue #3458)
