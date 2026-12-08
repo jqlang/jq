@@ -765,6 +765,10 @@ null
 null
 "string (\"123\\u0000456\") cannot be parsed as a number"
 
+"" | try tonumber catch .
+null
+"string (\"\") cannot be parsed as a number"
+
 map(toboolean)
 ["false","true",false,true]
 [false,true,false,true]

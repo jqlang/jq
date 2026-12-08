@@ -488,7 +488,7 @@ static jv f_tonumber(jq_state *jq, jv input) {
 #else
     char *end = 0;
     double d = jvp_strtod(tsd_dtoa_context_get(), s, &end);
-    if (end == 0 || *end != 0) {
+    if (end == 0 || end == s || *end != 0) {
       return type_error(input, "cannot be parsed as a number");
     }
     jv number = jv_number(d);
