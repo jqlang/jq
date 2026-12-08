@@ -1141,15 +1141,17 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
       match = jv_object_set(match, jv_string("string"), jv_string_sized(input_string+region->beg[0],blen));
       jv captures = jv_array();
       for (int i = 1; i < region->num_regs; ++i) {
-        // Empty capture.
-        if (region->beg[i] == region->end[i]) {
+        // Empty capture. Oniguruma can report beg > end for a counted repeat
+        // of a group that matches empty (e.g. "(b*){2}b"); treat that as an
+        // empty capture at end.
+        if (region->beg[i] >= region->end[i]) {
           // Didn't match.
           jv cap;
           if (region->beg[i] == -1) {
             cap = jv_object_set(jv_object(), jv_string("offset"), jv_number(-1));
             cap = jv_object_set(cap, jv_string("string"), jv_null());
           } else {
-            idx = f_match_index(input_string, region->beg[i], &cur, &cur_idx);
+            idx = f_match_index(input_string, region->end[i], &cur, &cur_idx);
             cap = jv_object_set(jv_object(), jv_string("offset"), jv_number(idx));
             cap = jv_object_set(cap, jv_string("string"), jv_string(""));
           }
