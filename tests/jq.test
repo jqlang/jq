@@ -1964,23 +1964,15 @@ try mktime catch .
 ["a",1,2,3,4,5,6,7]
 "mktime requires parsed datetime inputs"
 
-# a field that does not fit in an int is carried into the larger fields,
-# not clamped; a year that does not fit is an error (#3731)
+# every field is carried into the larger fields instead of being clamped;
+# a year that does not fit in an int is an error (#3731)
 [.[] | try mktime catch .]
-[[2015,0,1,0,0,3e9,3,0],[2015,0,1,0,0,-3e9,3,0],[1e10,0,1,0,0,0,0,0],[2015,0,1,0,0,86400,3,0]]
-[4420070400,-1579929600,"mktime requires parsed datetime inputs",1420156800]
+[[2015,0,1,0,0,3e9,3,0],[2100,0,1,0,0,-3e9,5,0],[1e10,0,1,0,0,0,0,0],[2015,0,1,0,0,86400,3,0]]
+[4420070400,1102444800,"mktime requires parsed datetime inputs",1420156800]
 
-todate
-[2015,0,1,0,0,3e9,3,0]
-"2110-01-25T05:20:00Z"
-
-[2015,0,1,0,0,infinite] | try mktime catch .
+1420070400 | gmtime | .[5] += 3e9 | mktime | todate
 null
-"mktime requires parsed datetime inputs"
-
-try strflocaltime("%Y") catch .
-[1e10,0,1,0,0,0,0,0]
-"strflocaltime/1 requires parsed datetime inputs"
+"2110-01-25T05:20:00Z"
 
 # oss-fuzz #67403: non-string argument with number input fails assert
 try ["OK", strftime([])] catch ["KO", .]

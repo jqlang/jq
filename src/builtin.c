@@ -1734,16 +1734,14 @@ static jv f_fromdateiso8601(jq_state *jq, jv a) {
 }
 
 /*
- * Moves the whole units of a broken-down time field that does not fit in an
- * int into the next larger field, so that, for example, 3e9 seconds becomes
- * 5e7 minutes instead of being clamped.
+ * Moves the whole units of a broken-down time field into the next larger
+ * field, so that, for example, 3e9 seconds becomes 5e7 minutes. What is left
+ * is smaller than one unit and keeps the field's sign.
  */
 static void carry_time_field(double *field, double *next, double unit, double units_per_next) {
-  if (*field < INT_MIN || *field > INT_MAX) {
-    double carry = floor(*field / unit);
-    *field -= carry * unit;
-    *next += carry * units_per_next;
-  }
+  double carry = trunc(*field / unit);
+  *field -= carry * unit;
+  *next += carry * units_per_next;
 }
 
 static int jv2tm(jv a, struct tm *tm, int localtime) {
@@ -1759,7 +1757,7 @@ static int jv2tm(jv a, struct tm *tm, int localtime) {
     offsetof(struct tm, tm_yday),
   };
 
-  enum { YEAR, MON, MDAY, HOUR, MIN, SEC, NFIELDS = sizeof offsets / sizeof *offsets };
+  enum { YEAR, MON, MDAY, HOUR, MIN, SEC, WDAY, YDAY, NFIELDS = sizeof offsets / sizeof *offsets };
   double fields[NFIELDS] = {0};
   for (size_t i = 0; i < NFIELDS; ++i) {
     jv n = jv_array_get(jv_copy(a), i);
@@ -1771,7 +1769,7 @@ static int jv2tm(jv a, struct tm *tm, int localtime) {
       jv_free(n);
       return 0;
     }
-    fields[i] = jv_number_value(n);
+    fields[i] = trunc(jv_number_value(n));
     if (i == YEAR)
       fields[i] -= 1900;
     jv_free(n);
@@ -1788,11 +1786,13 @@ static int jv2tm(jv a, struct tm *tm, int localtime) {
   carry_time_field(&fields[MON], &fields[YEAR], 12, 1);
 
   for (size_t i = 0; i < NFIELDS; ++i) {
-    if (fields[i] < INT_MIN || fields[i] > INT_MAX) {
+    double d = fields[i];
+    if (i <= SEC && (d < INT_MIN || d > INT_MAX)) {
       jv_free(a);
       return 0;
     }
-    *(int *)((void *)tm + offsets[i]) = (int)fields[i];
+    *(int *)((void *)tm + offsets[i]) = d < INT_MIN ? INT_MIN :
+                                        d > INT_MAX ? INT_MAX : (int)d;
   }
 
   if (localtime) {
