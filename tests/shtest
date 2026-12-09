@@ -496,6 +496,31 @@ grep "Expected string key after '{', not '\\['" $d/err > /dev/null
 echo '{"x":"y",["a","b"]}' | $JQ --stream > /dev/null 2> $d/err || true
 grep "Expected string key after ',' in object, not '\\['" $d/err > /dev/null
 
+## Regression tests for streaming parser missing separators and misplaced colons
+for input in '[[] []]' '[{} []]' '[[1][2]]' '{"a": [] []}' '{"a": {} []}'; do
+  ret=0
+  printf '%s\n' "$input" | $VALGRIND $Q $JQ --stream > /dev/null 2> $d/err || ret=$?
+  [ "$ret" -eq 5 ]
+  grep 'Expected a separator between values' $d/err > /dev/null
+done
+for input in '{"a": "b": 1}' '{"a": 1: 2}' '{"a": {"x":1}: 2}' '{"a": []: 2}'; do
+  ret=0
+  printf '%s\n' "$input" | $VALGRIND $Q $JQ --stream > /dev/null 2> $d/err || ret=$?
+  [ "$ret" -eq 5 ]
+  grep "':' not as part of an object" $d/err > /dev/null
+done
+cat > $d/expected <<'EOF'
+["':' not as part of an object at line 1, column 10",["a"]]
+EOF
+printf '{"a": "b": 1}\n' | $VALGRIND $Q $JQ -c --stream-errors . > $d/out
+cmp $d/out $d/expected
+cat > $d/expected <<'EOF'
+[[0],[]]
+["Expected a separator between values at line 1, column 5",[0]]
+EOF
+printf '[[] []]\n' | $VALGRIND $Q $JQ -c --stream-errors . > $d/out
+cmp $d/out $d/expected
+
 # debug, stderr
 $VALGRIND $Q $JQ -n '"test", {} | debug, stderr' >/dev/null
 $JQ -n -c -j '"hello\nworld", null, [false, 0], {"foo":["bar"]}, "\n" | stderr' >$d/out 2>$d/err

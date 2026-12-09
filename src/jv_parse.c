@@ -246,7 +246,7 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
 
   switch (ch) {
   case '[':
-    if (jv_is_valid(p->next))
+    if (jv_is_valid(p->next) || p->last_seen == JV_LAST_VALUE)
       return "Expected a separator between values";
     if (p->last_seen == JV_LAST_OPEN_OBJECT)
       // Looks like {["foo"]}
@@ -265,7 +265,7 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
     break;
 
   case '{':
-    if (p->last_seen == JV_LAST_VALUE)
+    if (jv_is_valid(p->next) || p->last_seen == JV_LAST_VALUE)
       return "Expected a separator between values";
     if (p->last_seen == JV_LAST_OPEN_OBJECT)
       // Looks like {{"foo":"bar"}}
@@ -286,7 +286,7 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
 
   case ':':
     last = jv_invalid();
-    if (p->stacklen == 0 || jv_get_kind(last = jv_array_get(jv_copy(p->path), p->stacklen - 1)) == JV_KIND_NUMBER) {
+    if (p->stacklen == 0 || jv_get_kind(last = jv_array_get(jv_copy(p->path), p->stacklen - 1)) != JV_KIND_NULL) {
       jv_free(last);
       return "':' not as part of an object";
     }
