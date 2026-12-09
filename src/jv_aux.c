@@ -282,14 +282,6 @@ jv jv_has(jv t, jv k) {
   return ret;
 }
 
-struct del_range {
-  int start, end;
-};
-
-static int del_range_cmp(const void *a, const void *b) {
-  return ((const struct del_range *)a)->start - ((const struct del_range *)b)->start;
-}
-
 // Mark array elements so all paths keep referring to the original positions.
 static jv jv_dels(jv t, jv keys, int *marked) {
   assert(jv_get_kind(keys) == JV_KIND_ARRAY);
@@ -299,8 +291,6 @@ static jv jv_dels(jv t, jv keys, int *marked) {
     // no change
   } else if (jv_get_kind(t) == JV_KIND_ARRAY) {
     int length = jv_array_length(jv_copy(t));
-    int count = 0;
-    struct del_range *ranges = jv_mem_calloc(jv_array_length(jv_copy(keys)), sizeof(*ranges));
     jv_array_foreach(keys, i, key) {
       int start, end;
       if (jv_get_kind(key) == JV_KIND_NUMBER) {
@@ -324,20 +314,10 @@ static jv jv_dels(jv t, jv keys, int *marked) {
         jv_free(key);
         break;
       }
-      if (start < end)
-        ranges[count++] = (struct del_range){start, end};
+      for (int j = start; j < end; j++)
+        t = jv_array_set(t, j, jv_invalid());
+      if (start < end) *marked = 1;
     }
-    if (count && jv_is_valid(t)) {
-      if (count > 1) qsort(ranges, count, sizeof(*ranges), del_range_cmp);
-      int next = 0;
-      for (int i = 0; i < count; i++) {
-        if (next < ranges[i].start) next = ranges[i].start;
-        while (next < ranges[i].end)
-          t = jv_array_set(t, next++, jv_invalid());
-      }
-      *marked = 1;
-    }
-    jv_mem_free(ranges);
   } else if (jv_get_kind(t) == JV_KIND_OBJECT) {
     jv_array_foreach(keys, i, k) {
       if (jv_get_kind(k) != JV_KIND_STRING) {
