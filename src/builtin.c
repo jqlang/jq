@@ -540,7 +540,7 @@ static jv f_tostring(jq_state *jq, jv input) {
   }
 }
 
-// Array case of join/1; mirrors the jq definition, including its errors.
+// Implements join/1 on an array; the errors match those of + on strings.
 static jv f_join_array(jq_state *jq, jv input, jv sep) {
   if (jv_get_kind(input) != JV_KIND_ARRAY)
     return ret_error2(input, sep, jv_string("_join_array input must be an array"));

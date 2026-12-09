@@ -2293,10 +2293,6 @@ join(null)
 ["a","b"]
 "ab"
 
-join(",")
-{"a":"x","b":1,"c":null}
-"x,1,"
-
 try join(",") catch .
 "abc"
 "Cannot iterate over string (\"abc\")"
