@@ -282,90 +282,42 @@ jv jv_has(jv t, jv k) {
   return ret;
 }
 
-// assumes keys is a sorted array
-static jv jv_dels(jv t, jv keys) {
+// Mark array elements so all paths keep referring to the original positions.
+static jv jv_dels(jv t, jv keys, int *marked) {
   assert(jv_get_kind(keys) == JV_KIND_ARRAY);
   assert(jv_is_valid(t));
 
   if (jv_get_kind(t) == JV_KIND_NULL || jv_array_length(jv_copy(keys)) == 0) {
     // no change
   } else if (jv_get_kind(t) == JV_KIND_ARRAY) {
-    // extract slices, they must be handled differently
-    jv neg_keys = jv_array();
-    jv nonneg_keys = jv_array();
-    jv new_array = jv_array();
-    jv starts = jv_array(), ends = jv_array();
+    int length = jv_array_length(jv_copy(t));
     jv_array_foreach(keys, i, key) {
+      int start, end;
       if (jv_get_kind(key) == JV_KIND_NUMBER) {
-        double nv = jv_number_value(key);
-        if (isnan(nv) || nv < INT_MIN || nv > INT_MAX) {
-          jv_free(key);
-        } else if (nv < 0) {
-          neg_keys = jv_array_append(neg_keys, key);
-        } else {
-          nonneg_keys = jv_array_append(nonneg_keys, key);
-        }
+        double index = jv_number_get_value_and_consume(key);
+        if (isnan(index) || index < INT_MIN || index > INT_MAX)
+          continue;
+        start = index < 0 ? length + (int)index : (int)index;
+        if (start < 0 || start >= length) continue;
+        end = start + 1;
       } else if (jv_get_kind(key) == JV_KIND_OBJECT) {
-        int start, end;
         jv e = parse_slice(jv_copy(t), key, &start, &end);
-        if (jv_get_kind(e) == JV_KIND_TRUE) {
-          starts = jv_array_append(starts, jv_number(start));
-          ends = jv_array_append(ends, jv_number(end));
-        } else {
-          jv_free(new_array);
-          new_array = e;
-          goto arr_out;
+        if (!jv_is_valid(e)) {
+          jv_free(t);
+          t = e;
+          break;
         }
       } else {
-        jv_free(new_array);
-        new_array = jv_invalid_with_msg(jv_string_fmt("Cannot delete %s element of array",
-                                                      jv_kind_name(jv_get_kind(key))));
+        jv_free(t);
+        t = jv_invalid_with_msg(jv_string_fmt("Cannot delete %s element of array",
+                                              jv_kind_name(jv_get_kind(key))));
         jv_free(key);
-        goto arr_out;
+        break;
       }
+      for (int j = start; j < end; j++)
+        t = jv_array_set(t, j, jv_invalid());
+      if (start < end) *marked = 1;
     }
-
-    int neg_idx = 0;
-    int nonneg_idx = 0;
-    int len = jv_array_length(jv_copy(t));
-    for (int i = 0; i < len; ++i) {
-      int del = 0;
-      while (neg_idx < jv_array_length(jv_copy(neg_keys))) {
-        int delidx = len + (int)jv_number_get_value_and_consume(jv_array_get(jv_copy(neg_keys), neg_idx));
-        if (i == delidx) {
-          del = 1;
-        }
-        if (i < delidx) {
-          break;
-        }
-        neg_idx++;
-      }
-      while (nonneg_idx < jv_array_length(jv_copy(nonneg_keys))) {
-        int delidx = (int)jv_number_get_value_and_consume(jv_array_get(jv_copy(nonneg_keys), nonneg_idx));
-        if (i == delidx) {
-          del = 1;
-        }
-        if (i < delidx) {
-          break;
-        }
-        nonneg_idx++;
-      }
-      for (int sidx=0; !del && sidx<jv_array_length(jv_copy(starts)); sidx++) {
-        if ((int)jv_number_get_value_and_consume(jv_array_get(jv_copy(starts), sidx)) <= i &&
-            i < (int)jv_number_get_value_and_consume(jv_array_get(jv_copy(ends), sidx))) {
-          del = 1;
-        }
-      }
-      if (!del)
-        new_array = jv_array_append(new_array, jv_array_get(jv_copy(t), i));
-    }
-  arr_out:
-    jv_free(neg_keys);
-    jv_free(nonneg_keys);
-    jv_free(starts);
-    jv_free(ends);
-    jv_free(t);
-    t = new_array;
   } else if (jv_get_kind(t) == JV_KIND_OBJECT) {
     jv_array_foreach(keys, i, k) {
       if (jv_get_kind(k) != JV_KIND_STRING) {
@@ -474,8 +426,44 @@ jv jv_getpath(jv root, jv path) {
   return jv_getpath(jv_get(root, pathcurr), pathrest);
 }
 
+// Only descend into containers changed by a deletion. Untouched subtrees can
+// still be shared with the original value, including elsewhere in the result.
+static jv compact_deleted(jv t, jv original) {
+  if (jv_identical(jv_copy(t), jv_copy(original))) {
+    jv_free(original);
+    return t;
+  }
+  if (jv_get_kind(t) == JV_KIND_ARRAY) {
+    jv result = jv_array_sized(jv_array_length(jv_copy(t)));
+    jv_array_foreach(t, i, value) {
+      jv_kind kind = jv_get_kind(value);
+      if (kind == JV_KIND_INVALID) {
+        jv_free(value);
+        continue;
+      }
+      if (kind == JV_KIND_OBJECT || kind == JV_KIND_ARRAY)
+        value = compact_deleted(value, jv_array_get(jv_copy(original), i));
+      result = jv_array_append(result, value);
+    }
+    jv_free(t);
+    t = result;
+  } else if (jv_get_kind(t) == JV_KIND_OBJECT) {
+    jv_object_foreach(t, key, value) {
+      if (jv_get_kind(value) == JV_KIND_OBJECT || jv_get_kind(value) == JV_KIND_ARRAY) {
+        jv old = jv_object_get(jv_copy(original), jv_copy(key));
+        t = jv_object_set(t, key, compact_deleted(value, old));
+      } else {
+        jv_free(value);
+        jv_free(key);
+      }
+    }
+  }
+  jv_free(original);
+  return t;
+}
+
 // assumes paths is a sorted array of arrays
-static jv delpaths_sorted(jv object, jv paths, int start) {
+static jv delpaths_sorted(jv object, jv paths, int start, int *marked) {
   jv delkeys = jv_array();
   for (int i=0; i<jv_array_length(jv_copy(paths));) {
     assert(jv_array_length(jv_array_get(jv_copy(paths), i)) > start);
@@ -502,7 +490,7 @@ static jv delpaths_sorted(jv object, jv paths, int start) {
         jv_free(key);
         jv_free(subobject);
       } else {
-        jv newsubobject = delpaths_sorted(subobject, jv_array_slice(jv_copy(paths), i, j), start+1);
+        jv newsubobject = delpaths_sorted(subobject, jv_array_slice(jv_copy(paths), i, j), start+1, marked);
         if (!jv_is_valid(newsubobject)) {
           jv_free(key);
           jv_free(object);
@@ -517,7 +505,7 @@ static jv delpaths_sorted(jv object, jv paths, int start) {
   }
   jv_free(paths);
   if (jv_is_valid(object))
-    object = jv_dels(object, delkeys);
+    object = jv_dels(object, delkeys, marked);
   else
     jv_free(delkeys);
   return object;
@@ -558,7 +546,14 @@ jv jv_delpaths(jv object, jv paths) {
     jv_free(object);
     return jv_null();
   }
-  return delpaths_sorted(object, paths, 0);
+  jv original = jv_copy(object);
+  int marked = 0;
+  object = delpaths_sorted(object, paths, 0, &marked);
+  if (marked && jv_is_valid(object))
+    object = compact_deleted(object, original);
+  else
+    jv_free(original);
+  return object;
 }
 
 
