@@ -43,6 +43,7 @@ struct jq_state {
   jv error_message;
 
   jv attrs;
+  jv import_paths;
   jq_input_cb input_cb;
   void *input_cb_data;
   jq_msg_cb debug_cb;
@@ -1104,6 +1105,7 @@ jq_state *jq_init(void) {
   jq->err_cb_data = stderr;
 
   jq->attrs = jv_object();
+  jq->import_paths = jv_null();
   jq->path = jv_null();
   jq->value_at_path = jv_null();
 
@@ -1159,6 +1161,7 @@ void jq_teardown(jq_state **jq) {
   bytecode_free(old_jq->bc);
   old_jq->bc = 0;
   jv_free(old_jq->attrs);
+  jv_free(old_jq->import_paths);
 
   jv_mem_free(old_jq);
 }
@@ -1261,7 +1264,9 @@ int jq_compile_args(jq_state *jq, const char* str, jv args) {
     bytecode_free(jq->bc);
     jq->bc = 0;
   }
-  int nerrors = load_program(jq, locations, &program);
+  jv_free(jq->import_paths);
+  jq->import_paths = jv_null();
+  int nerrors = load_program(jq, locations, &program, &jq->import_paths);
   if (nerrors == 0) {
     nerrors = builtins_bind(jq, &program);
     if (nerrors == 0)
@@ -1270,8 +1275,11 @@ int jq_compile_args(jq_state *jq, const char* str, jv args) {
       jv_free(args);
   } else
     jv_free(args);
-  if (nerrors)
+  if (nerrors) {
+    jv_free(jq->import_paths);
+    jq->import_paths = jv_null();
     jq_report_error(jq, jv_string_fmt("jq: %d compile %s", nerrors, nerrors > 1 ? "errors" : "error"));
+  }
   if (jq->bc)
     jq->bc = optimize(jq->bc);
   locfile_free(locations);
@@ -1293,6 +1301,10 @@ jv jq_get_prog_origin(jq_state *jq) {
 jv jq_get_lib_dirs(jq_state *jq) {
   jv lib_dirs = jq_get_attr(jq, jv_string("JQ_LIBRARY_PATH"));
   return jv_is_valid(lib_dirs) ? lib_dirs : jv_array();
+}
+
+jv get_imported_module_path(jq_state *jq, jv name) {
+  return jv_object_get(jv_copy(jq->import_paths), name);
 }
 
 void jq_set_attrs(jq_state *jq, jv attrs) {
