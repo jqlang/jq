@@ -265,7 +265,7 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
     break;
 
   case '{':
-    if (jv_is_valid(p->next) || p->last_seen == JV_LAST_VALUE)
+    if (p->last_seen == JV_LAST_VALUE)
       return "Expected a separator between values";
     if (p->last_seen == JV_LAST_OPEN_OBJECT)
       // Looks like {{"foo":"bar"}}

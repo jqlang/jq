@@ -509,11 +509,24 @@ for input in '{"a": "b": 1}' '{"a": 1: 2}' '{"a": {"x":1}: 2}' '{"a": []: 2}'; d
   [ "$ret" -eq 5 ]
   grep "':' not as part of an object" $d/err > /dev/null
 done
+# Top-level multi-value stream must still work when stacklen drops to 0
+cat > $d/expected <<'EOF'
+[[],[]]
+[[0],1]
+[[0]]
+[[],{}]
+[["a"],[]]
+[["a"]]
+EOF
+printf '[] [1] {} {"a":[]}\n' | $VALGRIND $Q $JQ -c --stream . > $d/out
+cmp $d/out $d/expected
+# Verify --stream-errors reports the path and column for a misplaced colon
 cat > $d/expected <<'EOF'
 ["':' not as part of an object at line 1, column 10",["a"]]
 EOF
 printf '{"a": "b": 1}\n' | $VALGRIND $Q $JQ -c --stream-errors . > $d/out
 cmp $d/out $d/expected
+# Verify --stream-errors reports the path and column for a missing separator
 cat > $d/expected <<'EOF'
 [[0],[]]
 ["Expected a separator between values at line 1, column 5",[0]]
