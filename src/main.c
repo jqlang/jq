@@ -93,7 +93,7 @@ static void usage(int code, int keep_it_short) {
       "      --stream-errors       implies --stream and report parse error as\n"
       "                            an array;\n"
       "      --seq                 parse input/output as application/json-seq;\n"
-      "  -f, --from-file           load the filter from a file;\n"
+      "  -f, --from-file           load the filter from a file ('-' for stdin);\n"
       "  -L, --library-path dir    search modules from the directory;\n"
       "      --arg name value      set $name to the string value;\n"
       "      --argjson name value  set $name to the JSON value;\n"
@@ -122,6 +122,22 @@ static void die(void) {
   fprintf(stderr, "Use jq --help for help with command-line options,\n");
   fprintf(stderr, "or see the jq manpage, or online docs at https://jqlang.org\n");
   exit(2);
+}
+
+static jv load_program(const char *filename) {
+  if (strcmp(filename, "-") != 0)
+    return jv_load_file(filename, 1);
+
+  jq_util_input_state *state = jq_util_input_init(NULL, NULL);
+  jq_util_input_set_parser(state, NULL, 1);
+  jq_util_input_add_input(state, "-");
+  jv source = jq_util_input_next_input(state);
+  if (jq_util_input_errors(state)) {
+    jv_free(source);
+    source = jv_invalid(); // the input reader already reported the error
+  }
+  jq_util_input_free(&state);
+  return source;
 }
 
 static int isoptish(const char* text) {
@@ -622,10 +638,11 @@ int main(int argc, char* argv[]) {
       exit(2);
     }
 
-    jv data = jv_load_file(program, 1);
+    jv data = load_program(program);
     if (!jv_is_valid(data)) {
       data = jv_invalid_get_msg(data);
-      fprintf(stderr, "jq: %s\n", jv_string_value(data));
+      if (jv_get_kind(data) == JV_KIND_STRING)
+        fprintf(stderr, "jq: %s\n", jv_string_value(data));
       free(program_origin);
       jv_free(data);
       ret = JQ_ERROR_SYSTEM;

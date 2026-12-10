@@ -228,6 +228,9 @@ sections:
         Read the filter from a file rather than from a command line,
         like awk's -f option. This changes the filter argument to be
         interpreted as a filename, instead of the source of a program.
+        Use `-f -` to read the filter from standard input. For example,
+        `printf '.name\n' | jq -f - package.json` reads data from
+        `package.json`. Use `-n` if the filter needs no input.
 
       * `-L directory` / `--library-path directory`:
 
