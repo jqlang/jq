@@ -18,15 +18,6 @@ jobs:
           - armel
           - armhf
           - i386
-          - mips
-          - mips64
-          - mips64el
-          - mips64r6
-          - mips64r6el
-          - mipsel
-          - mipsr6
-          - mipsr6el
-          - powerpc
           - ppc64el
           - riscv64
           - s390x
@@ -43,32 +34,13 @@ jobs:
             CC: arm-linux-gnueabihf
           - arch: i386
             CC: i686-linux-gnu
-          - arch: mips
-            CC: mips-linux-gnu
-          - arch: mips64
-            CC: mips64-linux-gnuabi64
-          - arch: mips64el
-            CC: mips64el-linux-gnuabi64
-          - arch: mips64r6
-            CC: mipsisa64r6-linux-gnuabi64
-          - arch: mips64r6el
-            CC: mipsisa64r6el-linux-gnuabi64
-          - arch: mipsel
-            CC: mipsel-linux-gnu
-          - arch: mipsr6
-            CC: mipsisa32r6-linux-gnu
-          - arch: mipsr6el
-            CC: mipsisa32r6el-linux-gnu
-          - arch: powerpc
-            CC: powerpc-linux-gnu
           - arch: ppc64el
             CC: powerpc64le-linux-gnu
           - arch: riscv64
             CC: riscv64-linux-gnu
           - arch: s390x
             CC: s390x-linux-gnu
-    # Ubuntu 26.04 no longer ships the MIPS cross toolchains.
-    runs-on: ${{ startsWith(matrix.arch, 'mips') && 'ubuntu-24.04' || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04
     env:
       AR: ${{ matrix.CC }}-ar
       CHOST: ${{ matrix.CC }}
@@ -320,13 +292,12 @@ jobs:
           merge-multiple: true
       - name: Move executables
         run: |
-          mkdir -p linux/{386,amd64,arm64,arm/v7,mips64le,ppc64le,riscv64,s390x}
+          mkdir -p linux/{386,amd64,arm64,arm/v7,ppc64le,riscv64,s390x}
           chmod +x jq-linux-*
           mv jq-linux-i386 linux/386/jq
           mv jq-linux-amd64 linux/amd64/jq
           mv jq-linux-arm64 linux/arm64/jq
           mv jq-linux-armhf linux/arm/v7/jq
-          mv jq-linux-mips64el linux/mips64le/jq
           mv jq-linux-ppc64el linux/ppc64le/jq
           mv jq-linux-riscv64 linux/riscv64/jq
           mv jq-linux-s390x linux/s390x/jq
@@ -365,7 +336,7 @@ jobs:
           context: .
           push: ${{ startsWith(github.ref, 'refs/tags/jq-') }}
           provenance: false
-          platforms: linux/386,linux/amd64,linux/arm64,linux/arm/v7,linux/mips64le,linux/ppc64le,linux/riscv64,linux/s390x
+          platforms: linux/386,linux/amd64,linux/arm64,linux/arm/v7,linux/ppc64le,linux/riscv64,linux/s390x
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
       - name: Generate signed attestations
