@@ -486,9 +486,14 @@ int main(int argc, char* argv[]) {
             die();
           }
           if (!jv_object_has(jv_copy(program_arguments), jv_string(argv[i+1]))) {
-            jv v = jv_parse(argv[i+2]);
+            jv v = jv_parse_custom_flags(argv[i+2], JV_PARSE_NO_ERROR_CONTEXT);
             if (!jv_is_valid(v)) {
-              fprintf(stderr, "jq: invalid JSON text passed to --argjson\n");
+              jv name = jv_dump_string(jv_string(argv[i+1]), 0);
+              jv msg = jv_invalid_get_msg(v);
+              fprintf(stderr, "jq: invalid JSON text passed to --argjson %s: %s\n",
+                      jv_string_value(name), jv_string_value(msg));
+              jv_free(name);
+              jv_free(msg);
               die();
             }
             program_arguments = jv_object_set(program_arguments, jv_string(argv[i+1]), v);
