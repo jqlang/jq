@@ -1585,7 +1585,7 @@ sections:
             input: '[{"foo":4, "bar":10}, {"foo":3, "bar":20}, {"foo":2, "bar":1}, {"foo":3, "bar":10}]'
             output: ['[{"foo":2, "bar":1}, {"foo":3, "bar":10}, {"foo":3, "bar":20}, {"foo":4, "bar":10}]']
 
-      - title: "`group_by(path_expression)`"
+      - title: "`group`, `group_by(path_expression)`"
         body: |
 
           `group_by(.foo)` takes as input an array, groups the
@@ -1597,7 +1597,13 @@ sections:
           place of `.foo`. The sorting order is the same as described
           in the `sort` function above.
 
+          `group` groups equal elements of the input array together.
+          It is equivalent to `group_by(.)`.
+
         examples:
+          - program: 'group'
+            input: '[2,1,2,1]'
+            output: ['[[1,1],[2,2]]']
           - program: 'group_by(.foo)'
             input: '[{"foo":1, "bar":10}, {"foo":3, "bar":100}, {"foo":1, "bar":1}]'
             output: ['[[{"foo":1, "bar":10}, {"foo":1, "bar":1}], [{"foo":3, "bar":100}]]']
@@ -1629,7 +1635,7 @@ sections:
           The `unique_by(path_exp)` function will keep only one element
           for each value obtained by applying the argument. Think of it
           as making an array by taking one element out of every group
-          produced by `group`.
+          produced by `group_by(path_exp)`.
 
         examples:
           - program: 'unique'
