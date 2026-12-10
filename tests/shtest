@@ -511,6 +511,10 @@ $VALGRIND $JQ -n -c --arg foo 1 --argjson bar 2 '{$foo, $bar} | ., . == $ARGS.na
 printf '{"foo":"1","bar":2}\ntrue\n' > $d/expected
 cmp $d/out $d/expected
 
+$VALGRIND $Q $JQ -n --argjson first true --argjson 'second key' '[1,' . > $d/out 2> $d/err && ret=0 || ret=$?
+[ "$ret" -eq 2 ]
+grep -Fxq 'jq: invalid JSON text passed to --argjson "second key": Unfinished JSON term at EOF at line 1, column 3' $d/err
+
 # --slurpfile, --rawfile
 $VALGRIND $JQ -n --slurpfile foo $JQBASEDIR/tests/modules/data.json \
   --rawfile bar $JQBASEDIR/tests/modules/data.json '{$foo, $bar}' > $d/out
