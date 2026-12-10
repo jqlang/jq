@@ -50,7 +50,7 @@ jobs:
       SUFFIX: linux-${{ matrix.arch }}
     steps:
       - name: Clone repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           submodules: true
       - name: Install packages
@@ -79,7 +79,7 @@ jobs:
           git diff --exit-code
       - name: Upload Test Logs
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-logs-${{ env.SUFFIX }}
           retention-days: 7
@@ -87,7 +87,7 @@ jobs:
             test-suite.log
             tests/*.log
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: jq-${{ env.SUFFIX }}
           path: jq-${{ env.SUFFIX }}
@@ -112,7 +112,7 @@ jobs:
       SUFFIX: macos-${{ matrix.arch }}
     steps:
       - name: Clone repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           submodules: true
       - name: Install packages
@@ -144,7 +144,7 @@ jobs:
           git diff --exit-code
       - name: Upload Test Logs
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-logs-${{ env.SUFFIX }}
           retention-days: 7
@@ -152,7 +152,7 @@ jobs:
             test-suite.log
             tests/*.log
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: jq-${{ env.SUFFIX }}
           path: jq-${{ env.SUFFIX }}
@@ -189,10 +189,10 @@ jobs:
         run: git config --system core.autocrlf false
         shell: bash
       - name: Clone repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           submodules: true
-      - uses: msys2/setup-msys2@v2
+      - uses: msys2/setup-msys2@v2.34.0
         with:
           update: true
           msystem: ${{ matrix.msystem }}
@@ -228,7 +228,7 @@ jobs:
           ./tests/long-paths.ps1 -Jq ./jq.exe
       - name: Upload Test Logs
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-logs-${{ env.SUFFIX }}
           retention-days: 7
@@ -236,7 +236,7 @@ jobs:
             test-suite.log
             tests/*.log
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: jq-${{ env.SUFFIX }}
           path: jq-${{ env.SUFFIX }}.exe
@@ -247,7 +247,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Clone repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           submodules: true
       - name: Install packages
@@ -264,7 +264,7 @@ jobs:
           make dist dist-zip
           git diff --exit-code
       - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: jq-dist
           if-no-files-found: error
@@ -284,9 +284,9 @@ jobs:
     needs: linux
     steps:
       - name: Clone repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
       - name: Download executables
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: jq-linux-*
           merge-multiple: true
@@ -311,7 +311,7 @@ jobs:
           ENTRYPOINT ["/jq"]
           EOF
       - name: Docker metadata
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@v6.2.0
         id: metadata
         with:
           images: ghcr.io/${{ github.repository }}
@@ -320,17 +320,17 @@ jobs:
             && format('type=match,pattern=jq-(.*),group=1,value={0}', github.ref_name)
             || 'type=sha,format=long' }}
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@v4.4.0
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@v4.4.1
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and release Docker image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@v7.4.0
         id: build-push
         with:
           context: .
@@ -341,7 +341,7 @@ jobs:
           labels: ${{ steps.metadata.outputs.labels }}
       - name: Generate signed attestations
         if: startsWith(github.ref, 'refs/tags/jq-')
-        uses: actions/attest@v4
+        uses: actions/attest@v4.2.2
         with:
           subject-name: ghcr.io/${{ github.repository }}
           subject-digest: ${{ steps.build-push.outputs.digest }}
@@ -360,9 +360,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/jq-')
     steps:
       - name: Clone repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
       - name: Download artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: jq-*
           merge-multiple: true
@@ -373,7 +373,7 @@ jobs:
           cp jq-windows-amd64.exe jq-win64.exe
       - name: Generate signed attestations
         id: attest
-        uses: actions/attest@v4
+        uses: actions/attest@v4.2.2
         with:
           subject-path: jq-*
       - name: Upload release
@@ -386,7 +386,7 @@ jobs:
           gh release create "$TAG_NAME" --draft --title "jq ${TAG_NAME#jq-}" --generate-notes
           gh release upload "$TAG_NAME" --clobber jq-* sha256sum.txt
       - name: Import GPG key
-        uses: crazy-max/ghaction-import-gpg@v7
+        uses: crazy-max/ghaction-import-gpg@v7.1.0
         with:
           gpg_private_key: ${{ secrets.JQ_RELEASE_GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.JQ_RELEASE_GPG_PASSPHRASE }}
