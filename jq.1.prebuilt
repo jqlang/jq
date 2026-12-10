@@ -169,7 +169,7 @@ Use the \fBapplication/json\-seq\fR MIME type scheme for separating JSON texts i
 \fB\-f\fR / \fB\-\-from\-file\fR:
 .
 .IP
-Read the filter from a file rather than from a command line, like awk\'s \-f option\. This changes the filter argument to be interpreted as a filename, instead of the source of a program\.
+Read the filter from a file rather than from a command line, like awk\'s \-f option\. This changes the filter argument to be interpreted as a filename, instead of the source of a program\. Use \fB\-f \-\fR to read the filter from standard input\. For example, \fBprintf \'\.name\en\' | jq \-f \- package\.json\fR reads data from \fBpackage\.json\fR\. Use \fB\-n\fR if the filter needs no input\.
 .
 .TP
 \fB\-L directory\fR / \fB\-\-library\-path directory\fR:

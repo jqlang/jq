@@ -70,6 +70,15 @@ $VALGRIND $Q $JQ -Rne '[inputs] == ["[{\"foo\": 1}", ",{\"foo\": 2}", "]", "[{\"
 $VALGRIND $Q $JQ -ne --slurpfile x $d/bom1.json '$x == [[{"foo":1},{"foo":2}]]'
 $VALGRIND $Q $JQ -ne --rawfile x $d/bom1.json '$x == "[{\"foo\": 1}\n,{\"foo\": 2}\n]\n"'
 
+## Read the main filter from stdin, leaving named files for input
+(
+  cd "$d"
+  printf '{"name":"jq"}\n' > package.json
+  printf 'false\n' > ./-
+  printf '.name == "jq"\n' | $VALGRIND $Q $JQ -ef - package.json
+  printf '$filter == "false\\n"\n' | $VALGRIND $Q $JQ -ne --rawfile filter - --from-file -
+)
+
 ## Test non-ASCII environment variables (Windows has them in UTF-16)
 JQ_ENV_TEST=$(printf '\303\251\346\227\245') \
   $VALGRIND $Q $JQ -ne '$ENV.JQ_ENV_TEST == "é日" and env.JQ_ENV_TEST == "é日"'
