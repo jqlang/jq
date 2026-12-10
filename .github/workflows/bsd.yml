@@ -14,11 +14,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Clone repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           submodules: true
       - name: Build and test
-        uses: vmactions/freebsd-vm@v1
+        uses: vmactions/freebsd-vm@v1.6.0
         with:
           usesh: true
           cache-after-prepare: true
@@ -37,7 +37,7 @@ jobs:
             gmake check VERBOSE=yes
       - name: Upload Test Logs
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-logs-freebsd
           retention-days: 7
@@ -50,11 +50,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Clone repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           submodules: true
       - name: Build and test
-        uses: vmactions/netbsd-vm@v1
+        uses: vmactions/netbsd-vm@v1.5.3
         with:
           usesh: true
           cache-after-prepare: true
@@ -75,7 +75,7 @@ jobs:
             gmake check VERBOSE=yes
       - name: Upload Test Logs
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-logs-netbsd
           retention-days: 7
