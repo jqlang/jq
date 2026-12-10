@@ -61,11 +61,10 @@ AM_YFLAGS = --warnings=all -Wno-yacc -d
 
 lib_LTLIBRARIES = libjq.la
 libjq_la_SOURCES = ${LIBJQ_SRC}
-libjq_la_LIBADD = -lm
+libjq_la_LIBADD = -lm $(shlwapi_lib)
 libjq_la_LDFLAGS = $(onig_LDFLAGS) -export-symbols-regex '^j[qv]_' -version-info 1:4:0
 
 if WIN32
-libjq_la_LIBADD += -lshlwapi
 libjq_la_LDFLAGS += -no-undefined
 endif
 
@@ -242,6 +241,7 @@ EXTRA_DIST = $(DOC_FILES) $(man_MANS) $(TESTS) $(TEST_LOG_COMPILER)     \
         jq.1.prebuilt jq.spec src/lexer.c src/lexer.h src/parser.c      \
         src/parser.h src/version.h src/builtin.jq scripts/version       \
         libjq.pc src/jq.rc src/jq.exe.manifest tests/long-paths.ps1     \
+        tests/pkgconfigtest                                            \
         tests/modules/a.jq tests/modules/b/b.jq tests/modules/c/c.jq    \
         tests/modules/c/d.jq tests/modules/data.json                    \
         tests/modules/deep1.jq tests/modules/deep2a.jq                  \
@@ -271,6 +271,10 @@ dist_doc_DATA = README.md NEWS.md COPYING AUTHORS
 
 pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = libjq.pc
+
+installcheck-local:
+	CC="$(CC)" CPPFLAGS="$(CPPFLAGS)" CFLAGS="$(CFLAGS)" LDFLAGS="$(LDFLAGS)" \
+	  $(SHELL) "$(srcdir)/tests/pkgconfigtest" "$(pkgconfigdir)" "$(libdir)" "$(includedir)" "$(DESTDIR)"
 
 RELEASE ?= 1
 rpm: dist jq.spec
