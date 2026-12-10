@@ -3912,6 +3912,11 @@ sections:
           as an array value for the `deps` key and the module's defined
           functions as an array value for the `defs` key.
 
+          For an imported module name, `modulemeta` uses the path resolved
+          by the import. If the program imports the same name from more
+          than one file, `modulemeta` raises an error. For all other names,
+          `modulemeta` uses the top-level search path.
+
           Programs can use this to query a module's metadata, which they
           could then use to, for example, search for, download, and
           install missing dependencies.
