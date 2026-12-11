@@ -760,4 +760,78 @@ static void jv_test(void) {
     //jv_dump(jv_copy(o2), 0); printf("\n");
     jv_free(o2);
   }
+
+  /// Invalid propagation and truncated dumping
+  {
+    jv err = jv_invalid_with_msg(jv_string("err"));
+    jv r1 = jv_string_concat(jv_copy(err), jv_string("tail"));
+    assert(!jv_is_valid(r1));
+    int eq1 = jv_equal(jv_invalid_get_msg(r1), jv_string("err"));
+    assert(eq1);
+    (void)eq1;
+
+    jv r2 = jv_string_concat(jv_string("head"), jv_copy(err));
+    assert(!jv_is_valid(r2));
+    int eq2 = jv_equal(jv_invalid_get_msg(r2), jv_string("err"));
+    assert(eq2);
+    (void)eq2;
+
+    jv r3 = jv_string_append_buf(jv_copy(err), "abc", 3);
+    assert(!jv_is_valid(r3));
+    jv_free(r3);
+
+    jv r4 = jv_string_append_buf(jv_string("head"), "abc", -1);
+    assert(!jv_is_valid(r4));
+    jv_free(r4);
+
+    jv r5 = jv_string_append_codepoint(jv_copy(err), 'x');
+    assert(!jv_is_valid(r5));
+    jv_free(r5);
+    jv_free(err);
+
+    jv a = jv_string("a");
+    for (int i = 0; i < 32; i++) {
+      jv next = jv_array_sized(2);
+      next = jv_array_append(next, jv_copy(a));
+      next = jv_array_append(next, a);
+      a = next;
+    }
+    char buf[30];
+    const char *res = jv_dump_string_trunc(a, buf, sizeof(buf));
+    assert(!strcmp(res, "[[[[[[[[[[[[[[[[[[[[[[[[[...]"));
+
+    jv o = jv_string("a");
+    for (int i = 0; i < 32; i++) {
+      jv next = jv_object();
+      next = jv_object_set(next, jv_string("a"), jv_copy(o));
+      next = jv_object_set(next, jv_string("b"), o);
+      o = next;
+    }
+    res = jv_dump_string_trunc(o, buf, sizeof(buf));
+    assert(!strcmp(res, "{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":...}"));
+
+    /* Multi-byte UTF-8 truncation must not split a codepoint into U+FFFD */
+    jv utf8_arr = jv_array_append(jv_array(),
+        jv_string("\xf0\x9f\x98\x80\xf0\x9f\x98\x80\xf0\x9f\x98\x80"
+                  "\xf0\x9f\x98\x80\xf0\x9f\x98\x80\xf0\x9f\x98\x80"
+                  "\xf0\x9f\x98\x80\xf0\x9f\x98\x80"));
+    char utf8_buf[16];
+    res = jv_dump_string_trunc(utf8_arr, utf8_buf, sizeof(utf8_buf));
+    assert(strstr(res, "\xef\xbf\xbd") == NULL);
+    assert(!strcmp(res, "[\"\xf0\x9f\x98\x80\xf0\x9f\x98\x80...]"));
+
+    res = jv_dump_string_trunc(jv_invalid(), buf, sizeof(buf));
+    assert(!strcmp(res, ""));
+    res = jv_dump_string_trunc(jv_invalid_with_msg(jv_string("err")), buf, sizeof(buf));
+    assert(!strcmp(res, ""));
+
+    char tiny[1];
+    res = jv_dump_string_trunc(jv_string("hello"), tiny, sizeof(tiny));
+    assert(!strcmp(res, ""));
+    (void)res;
+
+    char zero_buf[1] = {'x'};
+    jv_dump_string_trunc(jv_string("hello"), zero_buf, 0);
+    assert(zero_buf[0] == 'x');
+  }
 }

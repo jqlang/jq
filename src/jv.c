@@ -1536,6 +1536,14 @@ jv jv_string_slice(jv j, int start, int end) {
 }
 
 jv jv_string_concat(jv a, jv b) {
+  if (!jv_is_valid(a)) {
+    jv_free(b);
+    return a;
+  }
+  if (!jv_is_valid(b)) {
+    jv_free(a);
+    return b;
+  }
   a = jvp_string_append(a, jv_string_value(b),
                         jvp_string_length(jvp_string_ptr(b)));
   jv_free(b);
@@ -1543,6 +1551,12 @@ jv jv_string_concat(jv a, jv b) {
 }
 
 jv jv_string_append_buf(jv a, const char* buf, int len) {
+  if (!jv_is_valid(a))
+    return a;
+  if (len < 0) {
+    jv_free(a);
+    return jv_invalid_with_msg(jv_string("String too long"));
+  }
   if (jvp_utf8_is_valid(buf, buf+len)) {
     a = jvp_string_append(a, buf, len);
   } else {
@@ -1553,6 +1567,8 @@ jv jv_string_append_buf(jv a, const char* buf, int len) {
 }
 
 jv jv_string_append_codepoint(jv a, uint32_t c) {
+  if (!jv_is_valid(a))
+    return a;
   char buf[5];
   int len = jvp_utf8_encode(c, buf);
   a = jvp_string_append(a, buf, len);
