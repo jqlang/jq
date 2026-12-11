@@ -1957,6 +1957,38 @@ static jv f_localtime(jq_state *jq, jv a) {
 #endif
 
 #ifdef HAVE_STRFTIME
+#ifdef WIN32
+/*
+ * strftime() in the Windows C library works in the ANSI code page of the
+ * locale (e.g. 1251 or 932), while jq strings are UTF-8: localized names
+ * would come out as U+FFFD, and non-ASCII text in the format may not convert
+ * at all.  Format in UTF-16 with wcsftime() and convert both ways instead.
+ */
+static size_t my_strftime(char *buf, size_t max_size, const char *fmt,
+                          const struct tm *tm) {
+  int wfmt_len = MultiByteToWideChar(CP_UTF8, 0, fmt, -1, NULL, 0);
+  if (wfmt_len <= 0 || max_size > INT_MAX)
+    return 0;
+  wchar_t *wfmt = jv_mem_calloc(wfmt_len, sizeof(wchar_t));
+  wchar_t *wbuf = jv_mem_calloc(max_size, sizeof(wchar_t));
+  size_t n = 0;
+  if (MultiByteToWideChar(CP_UTF8, 0, fmt, -1, wfmt, wfmt_len) == wfmt_len) {
+    size_t wn = wcsftime(wbuf, max_size, wfmt, tm);
+    if (wn > 0) {
+      int len = WideCharToMultiByte(CP_UTF8, 0, wbuf, (int)wn,
+                                    buf, (int)max_size, NULL, NULL);
+      if (len > 0 && (size_t)len < max_size)
+        n = len;
+    }
+  }
+  jv_mem_free(wfmt);
+  jv_mem_free(wbuf);
+  return n;
+}
+#else
+#define my_strftime strftime
+#endif
+
 static jv f_strftime(jq_state *jq, jv a, jv b) {
   if (jv_get_kind(a) == JV_KIND_NUMBER) {
     a = f_gmtime(jq, a);
@@ -1996,7 +2028,7 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
   size_t n = strftime_z(tz_utc, buf, max_size, fmt, &tm);
   tzfree(tz_utc);
 #else
-  size_t n = strftime(buf, max_size, fmt, &tm);
+  size_t n = my_strftime(buf, max_size, fmt, &tm);
 #endif
 #if defined(__APPLE__) || defined(__sun)
   if (tz) {
@@ -2048,7 +2080,7 @@ static jv f_strflocaltime(jq_state *jq, jv a, jv b) {
   const char *fmt = jv_string_value(b);
   size_t max_size = strlen(fmt) + 100;
   char *buf = jv_mem_alloc(max_size);
-  size_t n = strftime(buf, max_size, fmt, &tm);
+  size_t n = my_strftime(buf, max_size, fmt, &tm);
   jv_free(b);
   if (n == 0 || n > max_size) {
     free(buf);

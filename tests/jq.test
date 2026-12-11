@@ -1996,6 +1996,12 @@ strftime("%A, %B %d, %Y")
 1435677542.822351
 "Tuesday, June 30, 2015"
 
+# Non-ASCII text in the format must survive the C library's code page
+# on Windows (it failed with "result too long" under code page 932)
+[strftime("%Y年%m月%d日 ✓"), strflocaltime("%H時%M分 📅")]
+[2015,5,30,15,19,2,2,180]
+["2015年06月30日 ✓","15時19分 📅"]
+
 strftime("%Y-%m-%dT%H:%M:%SZ")
 [2024,2,15]
 "2024-03-15T00:00:00Z"
