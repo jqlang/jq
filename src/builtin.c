@@ -718,10 +718,21 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
   } else if (!strcmp(fmt_s, "uri")) {
     jv_free(fmt);
     input = f_tostring(jq, input);
+    if (!jv_is_valid(input))
+      return input;
     const char* s = jv_string_value(input);
     int len = jv_string_length_bytes(jv_copy(input));
-    char *result = jv_mem_alloc((size_t)len * 3 + 1);
-    uint32_t ri = 0;
+    uint64_t out_len = 0;
+    for (int i = 0; i < len; i++) {
+      unsigned c = (unsigned)(unsigned char)s[i];
+      out_len += (c < 128 && URI_UNRESERVED[c]) ? 1 : 3;
+    }
+    if (out_len >= (uint64_t)(INT_MAX - 16)) {
+      jv_free(input);
+      return jv_invalid_with_msg(jv_string("String too long"));
+    }
+    char *result = jv_mem_alloc((size_t)out_len + 1);
+    size_t ri = 0;
     for (int i = 0; i < len; i++) {
       unsigned c = (unsigned)(unsigned char)s[i];
       if (c < 128 && URI_UNRESERVED[c]) {
@@ -732,7 +743,7 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
         result[ri++] = "0123456789ABCDEF"[c & 0x0F];
       }
     }
-    jv line = jv_string_sized(result, ri);
+    jv line = jv_string_sized(result, (int)ri);
     free(result);
     jv_free(input);
     return line;
@@ -1938,6 +1949,8 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
   /* Prepend a character so that strftime() returning 0 means the result
    * did not fit, even if the format expands to nothing; it is trimmed below. */
   b = jv_string_concat(jv_string(" "), b);
+  if (!jv_is_valid(b))
+    return b;
   const char *fmt = jv_string_value(b);
   size_t max_size = strlen(fmt) + 100;
   char *buf = jv_mem_alloc(max_size);
@@ -1972,11 +1985,11 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
   tzset();
 #endif
   jv_free(b);
-  if (n == 0 || n > max_size) {
+  if (n == 0 || n > max_size || n - 1 >= (size_t)(INT_MAX - 16)) {
     free(buf);
     return jv_invalid_with_msg(jv_string("strftime/1: result too long"));
   }
-  jv ret = jv_string_sized(buf + 1, n - 1);
+  jv ret = jv_string_sized(buf + 1, (int)(n - 1));
   free(buf);
   return ret;
 }
@@ -2007,16 +2020,18 @@ static jv f_strflocaltime(jq_state *jq, jv a, jv b) {
   /* Prepend a character so that strftime() returning 0 means the result
    * did not fit, even if the format expands to nothing; it is trimmed below. */
   b = jv_string_concat(jv_string(" "), b);
+  if (!jv_is_valid(b))
+    return b;
   const char *fmt = jv_string_value(b);
   size_t max_size = strlen(fmt) + 100;
   char *buf = jv_mem_alloc(max_size);
   size_t n = strftime(buf, max_size, fmt, &tm);
   jv_free(b);
-  if (n == 0 || n > max_size) {
+  if (n == 0 || n > max_size || n - 1 >= (size_t)(INT_MAX - 16)) {
     free(buf);
     return jv_invalid_with_msg(jv_string("strflocaltime/1: result too long"));
   }
-  jv ret = jv_string_sized(buf + 1, n - 1);
+  jv ret = jv_string_sized(buf + 1, (int)(n - 1));
   free(buf);
   return ret;
 }
