@@ -1461,11 +1461,17 @@ jv jv_string_implode(jv j) {
   for (i = 0; i < len; i++) {
     jv n = jv_array_get(jv_copy(j), i);
     assert(JVP_HAS_KIND(n, JV_KIND_NUMBER));
-    int nv = jv_number_value(n);
+    double d = jv_number_value(n);
     jv_free(n);
     // outside codepoint range or in utf16 surrogate pair range
-    if (nv < 0 || nv > 0x10FFFF || (nv >= 0xD800 && nv <= 0xDFFF))
+    int nv;
+    if (!(d >= 0 && d < 0x110000)) {
       nv = 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
+    } else {
+      nv = (int)d;
+      if (nv >= 0xD800 && nv <= 0xDFFF)
+        nv = 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
+    }
     s = jv_string_append_codepoint(s, nv);
     if (!jv_is_valid(s)) break;
   }

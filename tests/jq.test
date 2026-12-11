@@ -2750,6 +2750,14 @@ implode|explode
 [-1,0,1,2,3,1114111,1114112,55295,55296,57343,57344,1.1,1.9]
 [65533,0,1,2,3,1114111,65533,55295,65533,65533,57344,1,1]
 
+implode|explode
+[-0.5,-1e100,1e100,-0.0,1114111.9]
+[65533,65533,65533,0,1114111]
+
+[infinite, -infinite] | implode | explode
+null
+[65533,65533]
+
 map(try implode catch .)
 [123,["a"],[nan]]
 ["implode input must be an array","string (\"a\") can't be imploded, unicode codepoint needs to be numeric","number (null) can't be imploded, unicode codepoint needs to be numeric"]
