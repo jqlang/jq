@@ -1695,6 +1695,38 @@ static void set_tm_yday(struct tm *tm) {
   tm->tm_yday = yday;
 }
 
+static jv f_gmtime(jq_state *jq, jv a);
+
+/* The next bare %s, or NULL. %% and flagged forms such as %0s are not bare. */
+static const char *next_bare_epoch_seconds(const char *fmt) {
+  for (const char *p = fmt; (p = strchr(p, '%')) != NULL; p++) {
+    if (p[1] == '%') {
+      p++;
+      continue;
+    }
+    if (p[1] == 's')
+      return p;
+  }
+  return NULL;
+}
+
+static int fmt_has_bare_epoch_seconds(const char *fmt) {
+  return next_bare_epoch_seconds(fmt) != NULL;
+}
+
+/* Replace each bare %s with secs. Flagged forms such as %0s are left alone. */
+static jv replace_bare_epoch_seconds(const char *fmt, time_t secs) {
+  jv out = jv_string("");
+  const char *start = fmt;
+  for (const char *p = fmt; (p = next_bare_epoch_seconds(p)) != NULL; ) {
+    out = jv_string_append_buf(out, start, (int)(p - start));
+    out = jv_string_concat(out, jv_string_fmt("%lld", (long long)secs));
+    p += 2;
+    start = p;
+  }
+  return jv_string_append_str(out, start);
+}
+
 static jv f_strptime(jq_state *jq, jv a, jv b) {
   if (jv_get_kind(a) != JV_KIND_STRING || jv_get_kind(b) != JV_KIND_STRING) {
     return ret_error2(a, b, jv_string("strptime/1 requires string inputs and arguments"));
@@ -1708,6 +1740,7 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
 
   const char *input = jv_string_value(a);
   const char *fmt = jv_string_value(b);
+  int epoch_seconds = fmt_has_bare_epoch_seconds(fmt);
   const char *end = strptime(input, fmt, &tm);
   if (end == NULL || (*end != '\0' && !isspace((unsigned char)*end))) {
     return ret_error2(a, b, jv_string_fmt("date \"%s\" does not match format \"%s\"", input, fmt));
@@ -1743,7 +1776,34 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
   if (tm.tm_yday == 367 && tm.tm_mday != 0 && tm.tm_mon >= 0 && tm.tm_mon <= 11)
     set_tm_yday(&tm);
 #endif
-  jv r = tm2jv(&tm, 0);
+  jv r;
+  if (epoch_seconds) {
+    /*
+     * strptime() converts %s as local time, but strptime/1 returns UTC.
+     * tm_gmtoff is the offset it used. Read that before my_mktime(), which
+     * overwrites it. tm_isdst does not recover a change of standard offset.
+     */
+    time_t secs;
+#if defined(HAVE_TM_TM_GMT_OFF) || defined(HAVE_TM___TM_GMT_OFF)
+#ifdef HAVE_TM_TM_GMT_OFF
+    long gmtoff = tm.tm_gmtoff;
+#else
+    long gmtoff = tm.__tm_gmtoff;
+#endif
+    secs = my_mktime(&tm);
+    if (!(secs == (time_t)-1 && tm.tm_wday == -1))
+      secs -= gmtoff;
+#else
+    secs = mktime(&tm);
+#endif
+    r = f_gmtime(jq, jv_number((double)secs));
+    if (!jv_is_valid(r)) {
+      jv_free(a);
+      return r;
+    }
+  } else {
+    r = tm2jv(&tm, 0);
+  }
   if (*end != '\0')
     r = jv_array_append(r, jv_string(end));
   jv_free(a); // must come after `*end` because `end` is a pointer into `a`'s string
@@ -1934,6 +1994,17 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
   struct tm tm;
   if (!jv2tm(a, &tm, 0))
     return ret_error(b, jv_string("strftime/1 requires parsed datetime inputs"));
+
+  if (fmt_has_bare_epoch_seconds(jv_string_value(b))) {
+    /* strftime() converts %s as local time; strftime/1 works in UTC. */
+    struct tm tmp = tm;
+    time_t secs = my_mktime(&tmp);
+    if (!(secs == (time_t)-1 && tmp.tm_wday == -1)) {
+      jv expanded = replace_bare_epoch_seconds(jv_string_value(b), secs);
+      jv_free(b);
+      b = expanded;
+    }
+  }
 
   /* Prepend a character so that strftime() returning 0 means the result
    * did not fit, even if the format expands to nothing; it is trimmed below. */

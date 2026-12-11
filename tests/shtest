@@ -1248,6 +1248,42 @@ if ! $msys && ! $mingw; then
     echo "strftime or strftimelocal are not pure functions"
     exit 1
   fi
+
+  # %s is seconds since the epoch in UTC. strftime/strptime must not
+  # shift it by the local offset (#3771). %%s stays a literal percent.
+  if ! r=$(TZ=Asia/Dhaka $JQ -nc '1700000000 | strftime("%s"), strftime("%%s %s")') \
+    || [ "$r" != '"1700000000"
+"%s 1700000000"' ]; then
+    echo "strftime(\"%s\") depends on the local time zone: $r"
+    exit 1
+  fi
+
+  if ! r=$(TZ=Asia/Dhaka $JQ -nc '"1700000000" | strptime("%s") | mktime') \
+    || [ "$r" != "1700000000" ]; then
+    echo "strptime(\"%s\") depends on the local time zone: $r"
+    exit 1
+  fi
+
+  # A zone that was UTC in 1970 is not UTC now.
+  if ! r=$(TZ=Africa/Casablanca $JQ -nc '"1720000000" | strptime("%s") | mktime') \
+    || [ "$r" != "1720000000" ]; then
+    echo "strptime(\"%s\") depends on the local time zone: $r"
+    exit 1
+  fi
+
+  # The repeated local time in a DST fold must keep the offset strptime saw.
+  if ! r=$(TZ=America/New_York $JQ -nc '"1730615400" | strptime("%s") | mktime') \
+    || [ "$r" != "1730615400" ]; then
+    echo "strptime(\"%s\") depends on the local time zone: $r"
+    exit 1
+  fi
+
+  # A change of standard offset is not a DST fold.
+  if ! r=$(TZ=Europe/Volgograd $JQ -nc '"1609020000" | strptime("%s") | mktime') \
+    || [ "$r" != "1609020000" ]; then
+    echo "strptime(\"%s\") depends on the local time zone: $r"
+    exit 1
+  fi
 fi
 
 # Test ARG_NEWCLOSURE overflow protection (issue #3458)
