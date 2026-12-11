@@ -64,6 +64,7 @@ struct jv_parser {
   } st;
   unsigned int last_ch_was_ws:1;
   unsigned int skipping_error:1; // skipping the rest of a reported error
+  unsigned int skipped_text:1; // skipped text before the first RS
 };
 
 
@@ -92,6 +93,7 @@ static void parser_init(struct jv_parser* p, int flags) {
   p->curr_buf_length = p->curr_buf_pos = p->curr_buf_is_partial = 0;
   p->last_ch_was_ws = 0;
   p->skipping_error = 0;
+  p->skipped_text = 0;
   p->line = 1;
   p->column = 0;
   jvp_dtoa_context_init(&p->dtoa);
@@ -780,6 +782,12 @@ jv jv_parser_next(struct jv_parser* p) {
       if (ch == '\036') {
         p->st = JV_PARSER_NORMAL;
         p->skipping_error = 0;
+        if (p->skipped_text) {
+          p->skipped_text = 0;
+          return make_error(p, "Unfinished abandoned text at line %d, column %d", p->line, p->column);
+        }
+      } else if (!p->skipping_error && classify(ch) != WHITESPACE) {
+        p->skipped_text = 1;
       }
       continue; // need to resync, wait for RS
     }
