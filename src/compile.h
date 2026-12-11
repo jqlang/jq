@@ -78,6 +78,28 @@ block block_drop_unreferenced(block body);
 
 jv block_take_imports(block* body);
 jv block_list_funcs(block body, int omit_underscores);
+jv block_unbound_calls(block body, jv calls);
+
+// An instruction of a pre-parsed function definition (see builtin_gen.c).
+// The instructions of a definition are in pre-order: each instruction is
+// followed by the nsubfn instructions of its subfn (recursively), and then
+// the narglist instructions of its arglist.
+struct block_record {
+  uint8_t op;
+  int8_t nformals;
+  int8_t nactuals;
+  // index into the constant table (JSON texts) if op has a constant,
+  // otherwise into the symbol table, or -1
+  int16_t operand;
+  // index of the branch target if op has a branch, otherwise of the
+  // binding instruction, or -1
+  int16_t ref;
+  uint16_t nsubfn;
+  uint16_t narglist;
+};
+jv block_encode_defs(block defs);
+block block_decode(const struct block_record *records, int n,
+                   const char *const *symbols, const char *const *constants);
 
 int block_compile(block, struct bytecode**, struct locfile*, jv);
 

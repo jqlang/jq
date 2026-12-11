@@ -497,6 +497,141 @@ jv block_take_imports(block* body) {
   return imports;
 }
 
+// Add "name/arity" of each unbound function call in body to the object calls.
+jv block_unbound_calls(block body, jv calls) {
+  for (inst *i = body.first; i != NULL; i = i->next) {
+    if (i->symbol != NULL && i->bound_by == NULL && i->op == CALL_JQ)
+      calls = jv_object_set(calls, jv_string_fmt("%s/%d", i->symbol, i->nactuals), jv_true());
+    calls = block_unbound_calls(i->subfn, calls);
+    calls = block_unbound_calls(i->arglist, calls);
+  }
+  return calls;
+}
+
+static void encode_collect(block b, inst ***insts, int *n, int *cap) {
+  for (inst *i = b.first; i != NULL; i = i->next) {
+    if (*n == *cap) {
+      *cap = *cap ? *cap * 2 : 64;
+      *insts = jv_mem_realloc(*insts, *cap * sizeof(inst*));
+    }
+    (*insts)[(*n)++] = i;
+    encode_collect(i->subfn, insts, n, cap);
+    encode_collect(i->arglist, insts, n, cap);
+  }
+}
+
+static int encode_index(inst **insts, int n, inst *i) {
+  if (i == NULL)
+    return -1;
+  for (int k = 0; k < n; k++)
+    if (insts[k] == i)
+      return k;
+  assert(0 && "reference outside the definition");
+  return -1;
+}
+
+static int block_length(block b) {
+  int n = 0;
+  for (inst *i = b.first; i != NULL; i = i->next)
+    n++;
+  return n;
+}
+
+// Encode each top-level definition of a parsed library as
+// {name, nformals, records: [[op, nformals, nactuals, symbol or [constant]
+// or null, ref, nsubfn, narglist], ...]}, in the layout of struct
+// block_record (see block_decode).
+jv block_encode_defs(block defs) {
+  jv result = jv_array();
+  for (inst *def = defs.first; def != NULL; def = def->next) {
+    assert(def->op == CLOSURE_CREATE);
+    inst **insts = NULL;
+    int n = 0, cap = 0;
+    block b = inst_block(def);
+    inst *next = def->next;
+    def->next = NULL;
+    encode_collect(b, &insts, &n, &cap);
+    def->next = next;
+    jv records = jv_array();
+    for (int k = 0; k < n; k++) {
+      inst *i = insts[k];
+      int flags = opcode_describe(i->op)->flags;
+      // An instruction never has both a constant and a symbol, nor both a
+      // branch and a binding.
+      assert(!(flags & OP_HAS_CONSTANT) || !i->symbol);
+      assert(!(flags & OP_HAS_BRANCH) || !i->bound_by);
+      records = jv_array_append(records, JV_ARRAY(
+        jv_number(i->op), jv_number(i->nformals), jv_number(i->nactuals),
+        (flags & OP_HAS_CONSTANT) ? JV_ARRAY(jv_copy(i->imm.constant)) :
+        i->symbol ? jv_string(i->symbol) : jv_null(),
+        jv_number(encode_index(insts, n, (flags & OP_HAS_BRANCH) ? i->imm.target : i->bound_by)),
+        jv_number(block_length(i->subfn)), jv_number(block_length(i->arglist))));
+    }
+    jv_mem_free(insts);
+    result = jv_array_append(result, JV_OBJECT(
+      jv_string("name"), jv_string(def->symbol),
+      jv_string("nformals"), jv_number(def->nformals),
+      jv_string("records"), records));
+  }
+  return result;
+}
+
+// Set any_unbound of each instruction, as binding does.
+static int decode_any_unbound(block b) {
+  int any = 0;
+  for (inst *i = b.first; i != NULL; i = i->next) {
+    i->any_unbound = i->symbol && !i->bound_by;
+    if (decode_any_unbound(i->subfn))
+      i->any_unbound = 1;
+    if (decode_any_unbound(i->arglist))
+      i->any_unbound = 1;
+    any |= i->any_unbound;
+  }
+  return any;
+}
+
+static block decode_list(inst **insts, const struct block_record *records,
+                         int *pos, int count) {
+  block b = gen_noop();
+  for (int c = 0; c < count; c++) {
+    int k = (*pos)++;
+    inst *i = insts[k];
+    i->subfn = decode_list(insts, records, pos, records[k].nsubfn);
+    i->arglist = decode_list(insts, records, pos, records[k].narglist);
+    b = block_join(b, inst_block(i));
+  }
+  return b;
+}
+
+// Rebuild a definition encoded by block_encode_defs.
+block block_decode(const struct block_record *records, int n,
+                   const char *const *symbols, const char *const *constants) {
+  inst **insts = jv_mem_alloc(n * sizeof(inst*));
+  for (int k = 0; k < n; k++) {
+    const struct block_record *r = &records[k];
+    inst *i = insts[k] = inst_new(r->op);
+    i->nformals = r->nformals;
+    i->nactuals = r->nactuals;
+    if (opcode_describe(i->op)->flags & OP_HAS_CONSTANT)
+      i->imm.constant = jv_parse(constants[r->operand]);
+    else if (r->operand >= 0)
+      i->symbol = strdup(symbols[r->operand]);
+  }
+  for (int k = 0; k < n; k++) {
+    inst *ref = records[k].ref >= 0 ? insts[records[k].ref] : NULL;
+    if (opcode_describe(insts[k]->op)->flags & OP_HAS_BRANCH)
+      insts[k]->imm.target = ref;
+    else
+      insts[k]->bound_by = ref;
+  }
+  int pos = 0;
+  block b = decode_list(insts, records, &pos, 1);
+  assert(pos == n);
+  decode_any_unbound(b);
+  jv_mem_free(insts);
+  return b;
+}
+
 jv block_list_funcs(block body, int omit_underscores) {
   jv funcs = jv_object(); // Use the keys for set semantics.
   for (inst *pos = body.first; pos != NULL; pos = pos->next) {
