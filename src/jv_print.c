@@ -91,7 +91,8 @@ int jq_set_colors(const char *code_str) {
 
 static void put_buf(const char *s, int len, FILE *fout, jv *strout, int is_tty) {
   if (strout) {
-    *strout = jv_string_append_buf(*strout, s, len);
+    if (jv_is_valid(*strout))
+      *strout = jv_string_append_buf(*strout, s, len);
   } else {
     if (len == -1)
       len = strlen(s);
