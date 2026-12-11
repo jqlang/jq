@@ -2252,28 +2252,82 @@ static block bind_bytecoded_builtins(block b) {
   return BLOCK(builtins, b);
 }
 
-static const char jq_builtins[] = {
-/* Include jq-coded builtins */
-#include "src/builtin.inc"
-  '\0',
-};
-
 static block gen_builtin_list(block builtins) {
   jv list = jv_array_append(block_list_funcs(builtins, 1), jv_string("builtins/0"));
   return BLOCK(builtins, gen_function("builtins", gen_noop(), gen_const(list)));
 }
 
-int builtins_bind(jq_state *jq, block* bb) {
-  block builtins;
-  struct locfile* src = locfile_init(jq, "<builtin>", jq_builtins, sizeof(jq_builtins)-1);
-  int nerrors = jq_parse_library(src, &builtins);
-  assert(!nerrors);
-  locfile_free(src);
+#ifndef BUILTIN_GEN
+/* Pre-parsed jq-coded builtins, generated from builtin.jq by builtin_gen.c */
+#include "builtin_blocks.inc"
 
+/* Return the index of the def with key name/arity, or -1. */
+static int builtin_def_index(const char *key) {
+  for (int i = BUILTIN_DEFS - 1; i >= 0; i--)
+    if (strcmp(builtin_defs[i].key, key) == 0)
+      return i;
+  return -1;
+}
+
+int builtins_bind(jq_state *jq, block* bb) {
+  /* Rebuild only the jq-coded builtins which the program reaches. Each
+   * definition calls only earlier ones, so one backward pass suffices. */
+  jv calls = block_unbound_calls(*bb, jv_object());
+  int need_all = jv_object_has(jv_copy(calls), jv_string("builtins/0"));
+  char needed[BUILTIN_DEFS] = {0};
+  jv_object_keys_foreach(calls, key) {
+    int i = builtin_def_index(jv_string_value(key));
+    if (i >= 0)
+      needed[i] = 1;
+    jv_free(key);
+  }
+  for (int i = BUILTIN_DEFS - 1; i >= 0; i--) {
+    if (!needed[i] && !need_all)
+      continue;
+    needed[i] = 1;
+    for (int d = 0; d < builtin_defs[i].ndeps; d++)
+      needed[builtin_deps[builtin_defs[i].deps + d]] = 1;
+  }
+
+  block builtins = gen_noop();
+  for (int i = 0; i < BUILTIN_DEFS; i++) {
+    if (needed[i])
+      builtins = BLOCK(builtins, block_decode(builtin_records + builtin_defs[i].first,
+                                              builtin_defs[i].n, builtin_symbols,
+                                              builtin_constants));
+  }
+
+  /* Bind only the C-coded builtins called by the program or the jq-coded
+   * builtins, since binding each one walks the whole program. */
+  enum { NFUNCS = sizeof(function_list)/sizeof(function_list[0]) };
+  char used[NFUNCS] = {0};
+  calls = block_unbound_calls(builtins, calls);
+  jv_object_keys_foreach(calls, key) {
+    const char *name = jv_string_value(key);
+    const char *slash = strrchr(name, '/');
+    int len = slash - name, arity = atoi(slash + 1);
+    for (int i = 0; i < NFUNCS; i++)
+      if (function_list[i].nargs - 1 == arity &&
+          strncmp(function_list[i].name, name, len) == 0 &&
+          function_list[i].name[len] == '\0')
+        used[i] = 1;
+    jv_free(key);
+  }
+  jv_free(calls);
+  for (int i = 0; i < NFUNCS; i++)
+    if (need_all || used[i])
+      builtins = gen_cbinding(&function_list[i], 1, builtins);
   builtins = bind_bytecoded_builtins(builtins);
-  builtins = gen_cbinding(function_list, sizeof(function_list)/sizeof(function_list[0]), builtins);
-  builtins = gen_builtin_list(builtins);
+  if (need_all)
+    builtins = gen_builtin_list(builtins);
 
   *bb = block_bind_referenced(builtins, *bb, OP_IS_CALL_PSEUDO);
-  return nerrors;
+  return 0;
 }
+#else
+/* builtin_gen only parses builtin.jq */
+int builtins_bind(jq_state *jq, block* bb) {
+  (void)function_list;
+  abort();
+}
+#endif
