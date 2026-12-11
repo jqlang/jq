@@ -18,6 +18,7 @@ jq.1
 
 # Generated source
 src/builtin.inc
+src/builtin_index.inc
 src/config_opts.inc
 *.pc
 

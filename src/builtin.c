@@ -2258,21 +2258,71 @@ static const char jq_builtins[] = {
   '\0',
 };
 
+/* Index of the top-level definitions in builtin.jq */
+#include "src/builtin_index.inc"
+
+static int builtin_name_cmp(const void *key, const void *elem) {
+  return strcmp(key, ((const struct builtin_name *)elem)->name);
+}
+
 static block gen_builtin_list(block builtins) {
   jv list = jv_array_append(block_list_funcs(builtins, 1), jv_string("builtins/0"));
   return BLOCK(builtins, gen_function("builtins", gen_noop(), gen_const(list)));
 }
 
 int builtins_bind(jq_state *jq, block* bb) {
-  block builtins;
-  struct locfile* src = locfile_init(jq, "<builtin>", jq_builtins, sizeof(jq_builtins)-1);
-  int nerrors = jq_parse_library(src, &builtins);
-  assert(!nerrors);
-  locfile_free(src);
+  assert(BUILTIN_JQ_LENGTH == sizeof(jq_builtins)-1);
+
+  /* Parse only the definitions in builtin.jq which the program can reach,
+   * using the index generated at build time. builtins/0 needs everything. */
+  jv refs = block_unbound_funcs(*bb, jv_object());
+  int need_all = jv_object_has(jv_copy(refs), jv_string("builtins"));
+  uint32_t reach[BUILTIN_DEF_WORDS] = {0};
+  if (need_all) {
+    for (int w = 0; w < BUILTIN_DEF_WORDS; w++)
+      reach[w] = ~(uint32_t)0;
+  } else {
+    jv_object_keys_foreach(refs, name) {
+      const struct builtin_name *n = bsearch(jv_string_value(name), builtin_names,
+                              sizeof(builtin_names)/sizeof(builtin_names[0]),
+                              sizeof(builtin_names[0]), builtin_name_cmp);
+      jv_free(name);
+      if (n == NULL)
+        continue;
+      for (int w = 0; w < BUILTIN_DEF_WORDS; w++)
+        reach[w] |= n->reach[w];
+    }
+  }
+
+  char *text = jv_mem_alloc(sizeof(jq_builtins));
+  size_t len = 0;
+  for (int i = 0; i < BUILTIN_DEFS; i++) {
+    if (reach[i / 32] & ((uint32_t)1 << (i % 32))) {
+      memcpy(text + len, jq_builtins + builtin_defs[i].offset, builtin_defs[i].length);
+      len += builtin_defs[i].length;
+    }
+  }
+
+  block builtins = gen_noop();
+  int nerrors = 0;
+  if (len > 0) {
+    struct locfile* src = locfile_init(jq, "<builtin>", text, len);
+    nerrors = jq_parse_library(src, &builtins);
+    assert(!nerrors);
+    locfile_free(src);
+    if (!need_all)
+      refs = block_unbound_funcs(builtins, refs);
+  }
+  jv_mem_free(text);
 
   builtins = bind_bytecoded_builtins(builtins);
-  builtins = gen_cbinding(function_list, sizeof(function_list)/sizeof(function_list[0]), builtins);
-  builtins = gen_builtin_list(builtins);
+  for (size_t i = 0; i < sizeof(function_list)/sizeof(function_list[0]); i++) {
+    if (need_all || jv_object_has(jv_copy(refs), jv_string(function_list[i].name)))
+      builtins = gen_cbinding(&function_list[i], 1, builtins);
+  }
+  jv_free(refs);
+  if (need_all)
+    builtins = gen_builtin_list(builtins);
 
   *bb = block_bind_referenced(builtins, *bb, OP_IS_CALL_PSEUDO);
   return nerrors;
