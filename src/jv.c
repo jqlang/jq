@@ -38,6 +38,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include <limits.h>
+#include <errno.h>
 #include <math.h>
 #include <float.h>
 #include <time.h>
@@ -1564,26 +1565,44 @@ jv jv_string_append_str(jv a, const char* str) {
 }
 
 jv jv_string_vfmt(const char* fmt, va_list ap) {
-  int size = 1024;
+  size_t size = 1024;
+  const size_t max_len = INT_MAX - sizeof(jvp_string) / 2;
+  int saved_errno = errno;
   while (1) {
     char* buf = jv_mem_alloc(size);
     va_list ap2;
     va_copy(ap2, ap);
+    errno = 0;
     int n = vsnprintf(buf, size, fmt, ap2);
+    int vsnprintf_errno = errno;
     va_end(ap2);
     /*
      * NOTE: here we support old vsnprintf()s that return -1 because the
      * buffer is too small.
      */
-    if (n >= 0 && n < size) {
+    if (n >= 0 && (size_t)n < size) {
       jv ret = jv_string_sized(buf, n);
       jv_mem_free(buf);
+      errno = saved_errno;
       return ret;
     } else {
       jv_mem_free(buf);
-      size = (n > 0) ? /* standard */ (n * 2) : /* not standard */ (size * 2);
+      if (n > 0) {
+        if ((size_t)n >= max_len) {
+          break;
+        }
+        size = (size_t)n + 1;
+      } else {
+        if (vsnprintf_errno != 0 || size >= max_len) {
+          break;
+        }
+        size = (size > max_len / 2) ? max_len : (size * 2);
+      }
     }
   }
+  jv ret = jv_invalid_with_msg(jv_string("String too long"));
+  errno = saved_errno;
+  return ret;
 }
 
 jv jv_string_fmt(const char* fmt, ...) {
