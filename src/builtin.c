@@ -642,6 +642,8 @@ static jv escape_string(jv input, const char* escapings) {
     } else {
       ret = jv_string_append_buf(ret, cstart, i - cstart);
     }
+    if (!jv_is_valid(ret))
+      break;
   }
   jv_free(input);
   return ret;
@@ -681,6 +683,10 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
     jv line = jv_string("");
     jv_array_foreach(input, i, x) {
       if (i) line = jv_string_append_str(line, sep);
+      if (!jv_is_valid(line)) {
+        jv_free(x);
+        break;
+      }
       switch (jv_get_kind(x)) {
       case JV_KIND_NULL:
         /* null rendered as empty string */
@@ -700,7 +706,19 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
         break;
       case JV_KIND_STRING: {
         line = jv_string_append_str(line, quotes);
-        line = jv_string_concat(line, escape_string(x, escapings));
+        if (!jv_is_valid(line)) {
+          jv_free(x);
+          break;
+        }
+        x = escape_string(x, escapings);
+        if (!jv_is_valid(x)) {
+          jv_free(line);
+          line = x;
+          break;
+        }
+        line = jv_string_concat(line, x);
+        if (!jv_is_valid(line))
+          break;
         line = jv_string_append_str(line, quotes);
         break;
       }
@@ -709,6 +727,8 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
         jv_free(line);
         return type_error(x, "is not valid in a csv row");
       }
+      if (!jv_is_valid(line))
+        break;
     }
     jv_free(input);
     return line;
@@ -783,6 +803,10 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
     jv line = jv_string("");
     jv_array_foreach(input, i, x) {
       if (i) line = jv_string_append_str(line, " ");
+      if (!jv_is_valid(line)) {
+        jv_free(x);
+        break;
+      }
       switch (jv_get_kind(x)) {
       case JV_KIND_NULL:
       case JV_KIND_TRUE:
@@ -793,7 +817,19 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
 
       case JV_KIND_STRING: {
         line = jv_string_append_str(line, "'");
-        line = jv_string_concat(line, escape_string(x, "''\\''\0"));
+        if (!jv_is_valid(line)) {
+          jv_free(x);
+          break;
+        }
+        x = escape_string(x, "''\\''\0");
+        if (!jv_is_valid(x)) {
+          jv_free(line);
+          line = x;
+          break;
+        }
+        line = jv_string_concat(line, x);
+        if (!jv_is_valid(line))
+          break;
         line = jv_string_append_str(line, "'");
         break;
       }
@@ -803,6 +839,8 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
         jv_free(line);
         return type_error(x, "can not be escaped for shell");
       }
+      if (!jv_is_valid(line))
+        break;
     }
     jv_free(input);
     return line;
