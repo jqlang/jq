@@ -3971,7 +3971,7 @@ The examples below use the streamed form of \fB["a",["b"]]\fR, which is \fB[[0],
 Streaming forms include \fB[<path>, <leaf\-value>]\fR (to indicate any scalar value, empty array, or empty object), and \fB[<path>]\fR (to indicate the end of an array or object)\. Future versions of jq run with \fB\-\-stream\fR and \fB\-\-seq\fR may output additional forms such as \fB["error message"]\fR when an input text fails to parse\.
 .
 .SS "truncate_stream(stream_expression)"
-Consumes a number as input and truncates the corresponding number of path elements from the left of the outputs of the given streaming expression\.
+Consumes a number as input and truncates the corresponding number of path elements from the left of the outputs of the given streaming expression\. Events with at most that many path elements are dropped\.
 .
 .IP "" 4
 .
@@ -3988,6 +3988,25 @@ jq \'truncate_stream([[0],"a"],[[1,0],"b"],[[1,0]],[[1]])\'
 .
 .SS "fromstream(stream_expression)"
 Outputs values corresponding to the stream expression\'s outputs\.
+.
+.P
+To process a top\-level array of nonempty objects one object at a time, stream it from a file:
+.
+.IP "" 4
+.
+.nf
+
+jq \-nc \-\-stream \'fromstream(1 | truncate_stream(inputs))\' people\.json
+.
+.fi
+.
+.IP "" 0
+.
+.P
+Given \fB[{"name":"Ada"},{"name":"Lin"}]\fR, this prints one object per line\. The \fB\-n\fR option lets \fBinputs\fR read the first event as well as the rest\. The \fB1\fR removes the leading array index from each remaining path, so \fBfromstream\fR reconstructs the objects separately instead of rebuilding the entire array\.
+.
+.P
+This shortcut skips scalar and empty\-container array elements: their paths contain only the array index, so truncation drops those events\.
 .
 .IP "" 4
 .
