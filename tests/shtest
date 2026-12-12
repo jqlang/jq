@@ -89,6 +89,15 @@ $VALGRIND $Q $JQ -ne '[inputs] == [1,2]' $d/noeol4.json $d/noeol2.json
 ## Test that a file read from stdin is not fused with the next one (#3758)
 printf '1' | $VALGRIND $Q $JQ -ne '[inputs] == [1,2]' - $d/noeol2.json
 
+## Raw lines end at file boundaries, but -Rs concatenates the original bytes (#2374)
+printf 'one\ntwo' > $d/raw1
+printf 'three\n' > $d/raw2
+$VALGRIND $Q $JQ -Rne --arg a "$d/raw1" --arg b "$d/raw2" '
+  [inputs | [input_filename, input_line_number, .]] ==
+  [[$a,1,"one"],[$a,2,"two"],[$b,1,"three"]]' $d/raw1 $d/raw2
+$VALGRIND $Q $JQ -Rse '. == "one\ntwothree\n"' $d/raw1 $d/raw2
+$VALGRIND $Q $JQ -Rne '[inputs | length] == [4091,1]' $d/noeol4.json $d/noeol2.json
+
 ## Test that --run-tests reports failures (#2765)
 cat > $d/passing.test <<'EOF'
 .
