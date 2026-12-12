@@ -1466,6 +1466,40 @@ static jv f_string_indexes(jq_state *jq, jv a, jv b) {
   return jv_string_indexes(a, b);
 }
 
+static jv f_string_index(jq_state *jq, jv a, jv b, jv last) {
+  int find_last = jv_get_kind(last) == JV_KIND_TRUE;
+  jv_free(last);
+  if (jv_get_kind(a) != JV_KIND_STRING || jv_get_kind(b) != JV_KIND_STRING)
+    return f_string_indexes(jq, a, b);
+  const char *start = jv_string_value(a);
+  const char *end = start + jv_string_length_bytes(jv_copy(a));
+  const char *needle = jv_string_value(b);
+  int length = jv_string_length_bytes(jv_copy(b));
+  const char *match = NULL;
+  if (length != 0) {
+    const char *p = start;
+    while ((p = _jq_memmem(p, end - p, needle, length)) != NULL) {
+      match = p;
+      if (!find_last)
+        break;
+      // Advance by one byte so overlapping matches are included.
+      ++p;
+    }
+  }
+  jv result = jv_null();
+  if (match != NULL) {
+    int index = 0;
+    while (start < match) {
+      start += jvp_utf8_decode_length(*start);
+      ++index;
+    }
+    result = jv_number(index);
+  }
+  jv_free(a);
+  jv_free(b);
+  return result;
+}
+
 enum trim_op {
   TRIM_LEFT  = 1 << 0,
   TRIM_RIGHT = 1 << 1
@@ -2143,6 +2177,7 @@ BINOPS
   CFUNC(f_ascii_downcase, "ascii_downcase", 1),
   CFUNC(f_ascii_upcase, "ascii_upcase", 1),
   CFUNC(f_string_indexes, "_strindices", 2),
+  CFUNC(f_string_index, "_strindex", 3),
   CFUNC(f_string_trim, "trim", 1),
   CFUNC(f_string_ltrim, "ltrim", 1),
   CFUNC(f_string_rtrim, "rtrim", 1),
