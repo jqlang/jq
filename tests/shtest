@@ -496,6 +496,13 @@ grep "Expected string key after '{', not '\\['" $d/err > /dev/null
 echo '{"x":"y",["a","b"]}' | $JQ --stream > /dev/null 2> $d/err || true
 grep "Expected string key after ',' in object, not '\\['" $d/err > /dev/null
 
+## Regression tests for streaming separators (issue #3826)
+for input in '[[1][2]]' '[{} []]' '{"a": [] []}' '{"a": "b": 1}'; do
+    status=0
+    printf '%s\n' "$input" | $JQ --stream . > /dev/null 2> $d/err || status=$?
+    test "$status" -eq 5
+done
+
 # debug, stderr
 $VALGRIND $Q $JQ -n '"test", {} | debug, stderr' >/dev/null
 $JQ -n -c -j '"hello\nworld", null, [false, 0], {"foo":["bar"]}, "\n" | stderr' >$d/out 2>$d/err
