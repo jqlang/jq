@@ -76,7 +76,10 @@ Don\'t parse the input as JSON\. Instead, each line of text is passed to the fil
 \fB\-\-slurp\fR / \fB\-s\fR:
 .
 .IP
-Instead of running the filter for each JSON object in the input, read the entire input stream into a large array and run the filter just once\.
+Instead of running the filter for each JSON value in the input, read the entire input stream into a large array and run the filter just once\.
+.
+.IP
+Each top\-level value becomes one array element\. For example, with input \fB1 2\fR, the filter receives \fB[1,2]\fR\. With input \fB[1,2] null\fR, it receives \fB[[1,2],null]\fR\.
 .
 .TP
 \fB\-\-compact\-output\fR / \fB\-c\fR:
