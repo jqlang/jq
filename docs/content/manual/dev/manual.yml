@@ -3184,15 +3184,23 @@ sections:
       - title: "`first`, `last`, `nth(n)`"
         body: |
 
-          The `first` and `last` functions extract the first
-          and last values from any array at `.`.
+          For arrays, `first`, `last`, and `nth(n)` return the values at
+          indices `0`, `-1`, and `n`, respectively. Negative indices count
+          from the end of the array.
 
-          The `nth(n)` function extracts the nth value of any array at `.`.
+          An out-of-range index returns `null`, so all three functions
+          return `null` for an empty array.
 
         examples:
           - program: '[range(.)]|[first, last, nth(5)]'
             input: '10'
             output: ['[0,9,5]']
+          - program: '[first, last, nth(5)]'
+            input: '[]'
+            output: ['[null,null,null]']
+          - program: '[nth(-1), nth(2)]'
+            input: '[10,20]'
+            output: ['[20,null]']
 
       - title: "`reduce`"
         body: |
