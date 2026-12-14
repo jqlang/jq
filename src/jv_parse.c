@@ -534,6 +534,16 @@ static pfunc check_literal(struct jv_parser* p) {
   } else {
     // FIXME: better parser
     p->tokenbuf[p->tokenpos] = 0;
+    // JSON requires at least one digit after the decimal point, but
+    // strtod() and decNumberFromString() both accept e.g. "23." and
+    // "23.e5". Reject an unterminated fraction here so that both
+    // number parsers below behave the same.
+    for (int i = 0; i < p->tokenpos; i++) {
+      if (p->tokenbuf[i] == '.' &&
+          (i + 1 >= p->tokenpos ||
+           p->tokenbuf[i + 1] < '0' || p->tokenbuf[i + 1] > '9'))
+        return "Invalid numeric literal";
+    }
 #ifdef USE_DECNUM
     jv number = jv_number_with_literal(p->tokenbuf);
     if (jv_get_kind(number) == JV_KIND_INVALID) {
