@@ -1647,6 +1647,28 @@ split("")
 "xababababax"
 [1,7,[1,3,5,7]]
 
+# index/1 and rindex/1 on arrays stop at the first match found (_arrindex)
+[index(1), rindex(1), indices(1)]
+[0,1,2,1,3,1,4]
+[1,5,[1,3,5]]
+
+[index([1,2,1]), rindex([1,2,1]), indices([1,2,1])]
+[1,2,1,2,1]
+[0,2,[0,2]]
+
+[index(9), rindex(9), index([]), rindex([]), index([1,2,3,4]), index(1.0), index([[1]]), rindex([1])]
+[1,[1],2]
+[null,null,null,null,null,0,1,0]
+
+[index(1), rindex(1), try index([1]) catch .]
+null
+[null,null,"Cannot index null with array ([1])"]
+
+# ...and keep the paths they had when defined in terms of indices/1
+[path(index(1), rindex(1), index([2,1]))]
+[1,2,1]
+[[[1],0],[[1],{"start":-1,"end":null},0],[[2,1],0]]
+
 # _strindices is used by indices/1 but is callable
 try _strindices("abc") catch .
 123
