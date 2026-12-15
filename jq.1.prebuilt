@@ -4202,6 +4202,9 @@ That example appends the string "this is great" to the "comments" array of each 
 When jq encounters an assignment like \'a = b\', it records the "path" taken to select a part of the input document while executing a\. This path is then used to find which part of the input to change while executing the assignment\. Any filter may be used on the left\-hand side of an equals \- whichever paths it selects from the input will be where the assignment is performed\.
 .
 .P
+When assigning to multiple slices of the same array, changing the length of one slice can shift the elements at the remaining paths\. For example, in \fB(\.[0:2], \.[5:7]) = []\fR, removing the first two elements changes which elements are at indices 5 and 6\. To remove both slices from the original array, use \fBdel(\.[0:2], \.[5:7])\fR\.
+.
+.P
 This is a very powerful operation\. Suppose we wanted to add a comment to blog posts, using the same "blog" input above\. This time, we only want to comment on the posts written by "stedolan"\. We can find those posts using the "select" function described earlier:
 .
 .IP "" 4
