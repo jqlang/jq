@@ -181,6 +181,8 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
   while (jv_is_valid(result = jq_next(jq))) {
     if ((options & RAW_OUTPUT) && jv_get_kind(result) == JV_KIND_STRING) {
       if (options & ASCII_OUTPUT) {
+        if (options & SEQ)
+          priv_fwrite("\036", 1, stdout, dumpopts & JV_PRINT_ISATTY);
         jv_dumpf(jv_copy(result), stdout, JV_PRINT_ASCII);
       } else if ((options & RAW_OUTPUT0) && strlen(jv_string_value(result)) != (unsigned long)jv_string_length_bytes(jv_copy(result))) {
         jv_free(result);
@@ -188,6 +190,8 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
               "Cannot dump a string containing NUL with --raw-output0 option"));
         break;
       } else {
+        if (options & SEQ)
+          priv_fwrite("\036", 1, stdout, dumpopts & JV_PRINT_ISATTY);
         priv_fwrite(jv_string_value(result), jv_string_length_bytes(jv_copy(result)),
             stdout, dumpopts & JV_PRINT_ISATTY);
       }
