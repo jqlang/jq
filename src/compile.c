@@ -999,6 +999,13 @@ block gen_destructure(block var, block matchers, block body) {
     top = BLOCK(top, gen_op_simple(DUP));
   }
 
+  // A plain variable binding only stores the value, so it cannot affect
+  // the path being tracked; skip the subexpression scope in that case.
+  if (block_is_single(matchers) && matchers.first->op == STOREV)
+    return BLOCK(top, gen_subexp(var), gen_op_simple(POP), bind_matcher(matchers, body));
+
+  // Destructuring indexes into the value; do it in a subexpression so that
+  // it does not contribute to the path being tracked.
   return BLOCK(top,
                gen_op_simple(SUBEXP_BEGIN),
                gen_subexp(var),
