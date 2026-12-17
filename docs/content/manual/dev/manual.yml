@@ -125,9 +125,10 @@ sections:
 
       * `--slurp` / `-s`:
 
-        Instead of running the filter for each JSON object in the
+        Instead of running the filter for each JSON value in the
         input, read the entire input stream into a large array and run
-        the filter just once.
+        the filter just once. For example, the input `[1,2] null`
+        becomes `[[1,2],null]`.
 
       * `--compact-output` / `-c`:
 
