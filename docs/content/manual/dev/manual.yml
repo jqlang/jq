@@ -127,11 +127,8 @@ sections:
 
         Instead of running the filter for each JSON value in the
         input, read the entire input stream into a large array and run
-        the filter just once.
-
-        Each top-level value becomes one array element. For example,
-        with input `1 2`, the filter receives `[1,2]`. With input
-        `[1,2] null`, it receives `[[1,2],null]`.
+        the filter just once. For example, the input `[1,2] null`
+        becomes `[[1,2],null]`.
 
       * `--compact-output` / `-c`:
 
