@@ -1020,6 +1020,24 @@ if $test_no_color && command -v script >/dev/null 2>&1; then
   cmp $d/color $d/expect
 fi
 
+# Reset colors when interrupted (#1445)
+if ! $msys && ! $mingw && ! $sunos &&
+   ! sh -c 'kill -INT $$; exit 0' 2>/dev/null; then
+  { st=0
+    sh -c 'echo $$ > "$0"; exec "$@"' $d/pid $JQ_NO_B -nC '"x" * 10000000' ||
+      st=$?
+    echo $st > $d/status
+  } | {
+    dd bs=1 count=1 2>/dev/null
+    kill -INT "$(cat $d/pid)"
+    cat
+  } > $d/out
+  test "$(kill -l "$(cat $d/status)")" = INT
+  printf '\033[0m' > $d/expect
+  tail -c 4 $d/out | od -tc
+  tail -c 4 $d/out | cmp - $d/expect
+fi
+
 # #2785
 if $VALGRIND $Q $JQ -n -f "$JQTESTDIR/no-main-program.jq" > $d/out 2>&1; then
   echo "jq -f $JQTESTDIR/no-main-program.jq succeeded"
