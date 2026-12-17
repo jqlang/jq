@@ -2309,12 +2309,12 @@ sections:
           Unix epoch and outputs a "broken down time" representation of
           Greenwich Mean Time as an array of numbers representing
           (in this order): the year, the month (zero-based), the day of
-          the month (one-based), the hour of the day (zero-based), the
-          minute of the hour (zero-based), the second of the minute
-          (zero-based), the day of the week (zero-based, with Sunday as
-          0), and the day of the year (zero-based, with January 1 as 0).
-          The day of the week number may be wrong on some systems for dates
-          before March 1st 1900, or after December 31 2099.
+          the month (one-based), the hour of the day, the minute of the
+          hour, the second of the minute, the day of the week (zero-based,
+          with Sunday as 0), and the day of the year (zero-based, with
+          January 1 as 0). The day of the week number may be wrong on
+          some systems for dates before March 1st 1900, or after December
+          31 2099.
 
           The `localtime` builtin works like the `gmtime` builtin, but
           using the local timezone setting.
