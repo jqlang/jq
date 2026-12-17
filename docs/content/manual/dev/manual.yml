@@ -961,6 +961,21 @@ sections:
             input: '[42,3,35]'
             output: ['[0,1,2]']
 
+      - title: "`sort_keys`"
+        body: |
+
+          `sort_keys` returns an object with its keys in Unicode codepoint
+          order, the same order as `keys`. Use it to sort a particular object
+          in a pipeline, including one that will be serialized with `tojson`.
+
+          This filter sorts only the input object's own keys. To sort nested
+          objects too, use `walk(if type == "object" then sort_keys else . end)`.
+
+        examples:
+          - program: 'sort_keys | tojson'
+            input: '{"z": 1, "a": {"b": 2, "a": 3}}'
+            output: ['"{\"a\":{\"b\":2,\"a\":3},\"z\":1}"']
+
       - title: "`has(key)`"
         body: |
 
