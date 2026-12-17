@@ -940,6 +940,14 @@ null
 10
 [0,9,5]
 
+[first, last, nth(5)]
+[]
+[null,null,null]
+
+[nth(-1), nth(2)]
+[10,20]
+[20,null]
+
 reduce .[] as $item (0; . + $item)
 [1,2,3,4,5]
 15

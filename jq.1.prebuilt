@@ -3662,10 +3662,10 @@ jq \'[first(empty), last(empty), nth(5; empty)]\'
 .IP "" 0
 .
 .SS "first, last, nth(n)"
-The \fBfirst\fR and \fBlast\fR functions extract the first and last values from any array at \fB\.\fR\.
+For arrays, \fBfirst\fR, \fBlast\fR, and \fBnth(n)\fR return the values at indices \fB0\fR, \fB\-1\fR, and \fBn\fR, respectively\. Negative indices count from the end of the array\.
 .
 .P
-The \fBnth(n)\fR function extracts the nth value of any array at \fB\.\fR\.
+An out\-of\-range index returns \fBnull\fR, so all three functions return \fBnull\fR for an empty array\.
 .
 .IP "" 4
 .
@@ -3674,6 +3674,14 @@ The \fBnth(n)\fR function extracts the nth value of any array at \fB\.\fR\.
 jq \'[range(\.)]|[first, last, nth(5)]\'
    10
 => [0,9,5]
+
+jq \'[first, last, nth(5)]\'
+   []
+=> [null,null,null]
+
+jq \'[nth(\-1), nth(2)]\'
+   [10,20]
+=> [20,null]
 .
 .fi
 .
