@@ -1158,40 +1158,6 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
         break;
       }
 
-      // Zero-width match
-      if (region->end[0] == region->beg[0]) {
-        unsigned long idx = f_match_index(input_string, region->beg[0], &cur, &cur_idx);
-        jv match = jv_object_set(jv_object(), jv_string("offset"), jv_number(idx));
-        match = jv_object_set(match, jv_string("length"), jv_number(0));
-        match = jv_object_set(match, jv_string("string"), jv_string(""));
-        jv captures = jv_array();
-        for (int i = 1; i < region->num_regs; ++i) {
-          jv cap = jv_object();
-          if (region->beg[i] == -1) {
-            cap = jv_object_set(cap, jv_string("offset"), jv_number(-1));
-            cap = jv_object_set(cap, jv_string("string"), jv_null());
-          } else {
-            cap = jv_object_set(cap, jv_string("offset"), jv_number(idx));
-            cap = jv_object_set(cap, jv_string("string"), jv_string(""));
-          }
-          cap = jv_object_set(cap, jv_string("length"), jv_number(0));
-          cap = jv_object_set(cap, jv_string("name"), jv_null());
-          captures = jv_array_append(captures, cap);
-        }
-        onig_foreach_name(reg, f_match_name_iter, &captures);
-        match = jv_object_set(match, jv_string("captures"), captures);
-        result = jv_array_append(result, match);
-        // ensure '"qux" | match("(?=u)"; "g")' matches just once; advance the
-        // search start past the whole codepoint, not a single byte, so we don't
-        // land in the middle of a multibyte character (which would yield a
-        // spurious duplicate match at the same offset).
-        start = (const UChar*)(input_string + region->end[0] +
-            ((size_t)region->end[0] < length
-                 ? jvp_utf8_decode_length(input_string[region->end[0]])
-                 : 1));
-        continue;
-      }
-
       unsigned long idx = f_match_index(input_string, region->beg[0], &cur, &cur_idx);
       unsigned long len = f_match_index(input_string, region->end[0], &cur, &cur_idx) - idx;
 
@@ -1235,6 +1201,14 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
       match = jv_object_set(match, jv_string("captures"), captures);
       result = jv_array_append(result, match);
       start = (const UChar*)(input_string+region->end[0]);
+      // ensure '"qux" | match("(?=u)"; "g")' matches just once; advance the
+      // search start past the whole codepoint, not a single byte, so we don't
+      // land in the middle of a multibyte character (which would yield a
+      // spurious duplicate match at the same offset).
+      if (region->end[0] == region->beg[0])
+        start += (size_t)region->end[0] < length
+                     ? jvp_utf8_decode_length(input_string[region->end[0]])
+                     : 1;
       onig_region_free(region,0);
     } else if (onigret == ONIG_MISMATCH) {
       break;
