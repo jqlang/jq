@@ -7,7 +7,6 @@
 #include "jv_dtoa.h"
 #include "jv_unicode.h"
 #include "jv_alloc.h"
-#include "jv_dtoa.h"
 
 typedef const char* presult;
 
