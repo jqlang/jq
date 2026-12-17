@@ -1735,8 +1735,8 @@ static jv f_fromdateiso8601(jq_state *jq, jv a) {
 
 /*
  * Moves the whole units of a broken-down time field into the next larger
- * field, so that, for example, 3e9 seconds becomes 5e7 minutes. What is left
- * is smaller than one unit and keeps the field's sign.
+ * field, so that, for example, 3e9 seconds becomes 5e7 minutes.
+ * What is left is smaller than one unit and keeps the field's sign.
  */
 static void carry_time_field(double *field, double *next, double unit, double units_per_next) {
   double carry = trunc(*field / unit);
@@ -1778,11 +1778,8 @@ static int jv2tm(jv a, struct tm *tm, int localtime) {
   carry_time_field(&fields[SEC], &fields[MIN], 60, 1);
   carry_time_field(&fields[MIN], &fields[HOUR], 60, 1);
   carry_time_field(&fields[HOUR], &fields[MDAY], 24, 1);
-  /* Every 400 years of the Gregorian calendar have 146097 days. Day 1 is the
-   * first of the month, so carry whole cycles of the days after it. */
-  fields[MDAY] -= 1;
+  /* Every 400 years of the Gregorian calendar have 146097 days. */
   carry_time_field(&fields[MDAY], &fields[YEAR], 146097, 400);
-  fields[MDAY] += 1;
   carry_time_field(&fields[MON], &fields[YEAR], 12, 1);
 
   for (size_t i = 0; i < NFIELDS; ++i) {

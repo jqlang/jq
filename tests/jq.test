@@ -1974,6 +1974,11 @@ try mktime catch .
 null
 "2110-01-25T05:20:00Z"
 
+# a day of the month past INT_MAX is carried in whole 400-year cycles
+[-5877985,0,2147625901,0,0,0,0,0] | mktime
+null
+1420070400
+
 # oss-fuzz #67403: non-string argument with number input fails assert
 try ["OK", strftime([])] catch ["KO", .]
 0
