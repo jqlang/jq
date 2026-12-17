@@ -946,6 +946,16 @@ def x(a;b): a as $a | b as $b | $a + $b; def y($a;$b): $a + $b; def check(a;b): 
 [1,2,3]
 true
 
+def x: 0; def f($x; g; $g): [$x, x, g, $g]; f(1; 2; 3)
+null
+[1,0,2,3]
+
+%%FAIL
+def f($x): x; f(1)
+jq: error: x/0 is not defined at <top-level>, line 1, column 12:
+    def f($x): x; f(1)
+               ^
+
 # test backtracking through function calls and returns
 # this test is *evil*
 [[20,10][1,0] as $x | def f: (100,200) as $y | def g: [$x + $y, .]; . + $x | g; f[0] | [f][0][1] | f]
