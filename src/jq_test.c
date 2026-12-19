@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -739,6 +740,24 @@ static void jv_test(void) {
     assert(jv_string_length_bytes(jv_copy(str)) == sizeof(big) - 1);
     assert(!strcmp(big, jv_string_value(str)));
     jv_free(str);
+
+    const struct {
+      const char *str;
+      int len;
+    } bad_sized[] = {
+      {"", -1},
+      {"abc", INT_MIN},
+      {"abc", INT_MAX},
+      {"abc", INT_MAX - 8},
+    };
+    for (size_t i = 0; i < sizeof(bad_sized) / sizeof(bad_sized[0]); i++) {
+      jv s = jv_string_sized(bad_sized[i].str, bad_sized[i].len);
+      assert(!jv_is_valid(s));
+      jv msg = jv_invalid_get_msg(s);
+      assert(jv_get_kind(msg) == JV_KIND_STRING);
+      assert(strcmp(jv_string_value(msg), "String too long") == 0);
+      jv_free(msg);
+    }
   }
 
   /// Objects
