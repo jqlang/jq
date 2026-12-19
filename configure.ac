@@ -50,7 +50,9 @@ AC_CHECK_FUNCS(memmem)
 AC_CHECK_HEADER("sys/cygwin.h", [have_cygwin=1;])
 AC_CHECK_HEADER("shlwapi.h",[have_shlwapi=1;])
 AM_CONDITIONAL([WIN32], [test "x$have_shlwapi" = x1 && test ! "x$have_cygwin" = x1])
+AC_SUBST([shlwapi_lib])
 AS_IF([test "x$have_shlwapi" = x1 && test ! "x$have_cygwin" = x1], [
+  shlwapi_lib=-lshlwapi
   AC_CHECK_TOOL([WINDRES], [windres])
   AS_IF([test -z "$WINDRES"],
     [AC_MSG_ERROR([windres is required to embed the jq.exe manifest])])
@@ -135,6 +137,15 @@ AX_PTHREAD([
    CFLAGS="$CFLAGS $PTHREAD_CFLAGS"
    CC="$PTHREAD_CC"
 ])
+
+dnl AX_PTHREAD puts compiler-driver thread switches in PTHREAD_CFLAGS.
+dnl Keep these for static linking, without exporting headers or defines.
+pthread_link_flags=
+for flag in $PTHREAD_CFLAGS; do
+  AS_CASE([$flag], [-pthread|-pthreads|-mthreads|-Kthread|-kthread|-mt|--thread-safe],
+    [pthread_link_flags="$pthread_link_flags $flag"])
+done
+AC_SUBST([pthread_link_flags])
 
 AC_FUNC_ALLOCA
 
@@ -257,6 +268,7 @@ AC_ARG_WITH([oniguruma],
 
 onig_CFLAGS=
 onig_LDFLAGS=
+AC_SUBST([onig_pc_libs])
 build_oniguruma=no
 AS_IF([test "x$with_oniguruma" != xno], [
    save_CFLAGS="$CFLAGS"
@@ -279,11 +291,14 @@ AS_IF([test "x$with_oniguruma" != xno], [
        AS_IF([test "x$ac_cv_lib_onig_onig_version" != "xyes"], [
           build_oniguruma=yes
           AC_MSG_NOTICE([Oniguruma was not found. Will use the packaged oniguruma.])
+       ], [
+          onig_pc_libs="$onig_LDFLAGS -lonig"
        ])
    ])
    AS_IF([test "x$build_oniguruma" = xyes && test -f "${srcdir}/vendor/oniguruma/configure.ac" ], [
        onig_CFLAGS="-I${srcdir}/vendor/oniguruma/src"
        onig_LDFLAGS="-L${srcdir}/vendor/oniguruma/src -Wl,-rpath,${libdir}"
+       onig_pc_libs=-lonig
        AC_CONFIG_SUBDIRS([vendor/oniguruma])
        AC_DEFINE([HAVE_LIBONIG],1,[Define to 1 if the system includes libonig])
    ])
