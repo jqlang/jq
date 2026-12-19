@@ -1715,15 +1715,22 @@ jq \'sort_by(\.foo, \.bar)\'
 .
 .IP "" 0
 .
-.SS "group_by(path_expression)"
+.SS "group, group_by(path_expression)"
 \fBgroup_by(\.foo)\fR takes as input an array, groups the elements having the same \fB\.foo\fR field into separate arrays, and produces all of these arrays as elements of a larger array, sorted by the value of the \fB\.foo\fR field\.
 .
 .P
 Any jq expression, not just a field access, may be used in place of \fB\.foo\fR\. The sorting order is the same as described in the \fBsort\fR function above\.
 .
+.P
+\fBgroup\fR groups equal elements of the input array together\. It is equivalent to \fBgroup_by(\.)\fR\.
+.
 .IP "" 4
 .
 .nf
+
+jq \'group\'
+   [2,1,2,1]
+=> [[1,1],[2,2]]
 
 jq \'group_by(\.foo)\'
    [{"foo":1, "bar":10}, {"foo":3, "bar":100}, {"foo":1, "bar":1}]
@@ -1759,7 +1766,7 @@ jq \'max_by(\.foo)\'
 The \fBunique\fR function takes as input an array and produces an array of the same elements, in sorted order, with duplicates removed\.
 .
 .P
-The \fBunique_by(path_exp)\fR function will keep only one element for each value obtained by applying the argument\. Think of it as making an array by taking one element out of every group produced by \fBgroup\fR\.
+The \fBunique_by(path_exp)\fR function will keep only one element for each value obtained by applying the argument\. Think of it as making an array by taking one element out of every group produced by \fBgroup_by(path_exp)\fR\.
 .
 .IP "" 4
 .
