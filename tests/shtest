@@ -237,6 +237,11 @@ if printf '1\n' | $JQ -cen --seq '[inputs] == []' >/dev/null 2> $d/out; then
 fi
 cmp $d/out $d/expected
 
+# --seq prints an RS before raw string outputs too
+printf '\036a\n\036b\n' > $d/expected
+printf '\0361\n' | $VALGRIND $Q $JQ --seq -r '"a","b"' > $d/out
+cmp $d/out $d/expected
+
 # Test control characters for #2909
 cat > $d/expected <<EOF
 jq: parse error: Invalid string: control characters from U+0000 through U+001F must be escaped at line 1, column 3
