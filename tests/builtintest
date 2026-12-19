@@ -1,0 +1,9 @@
+#!/bin/sh
+
+. "${0%/*}/setup" "$@"
+
+# src/builtin_blocks.inc must match src/builtin.jq.
+if ! $BUILTIN_GEN < "$JQBASEDIR/src/builtin.jq" | cmp -s - "$JQBASEDIR/src/builtin_blocks.inc"; then
+  echo "src/builtin_blocks.inc is stale; run make update-builtin-blocks" 1>&2
+  exit 1
+fi
