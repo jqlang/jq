@@ -642,6 +642,22 @@ clean=true
 
 ## Test library/module system
 
+mkdir "$d/modulemeta-search" "$d/modulemeta-fallback"
+printf '%s\n' 'module {origin: "search"}; def origin: "search";' > "$d/modulemeta-search/amod.jq"
+printf '%s\n' 'module {origin: "fallback"}; def origin: "fallback";' > "$d/modulemeta-fallback/amod.jq"
+(
+  cd "$d"
+  $VALGRIND $Q $JQ -L modulemeta-fallback -ne '
+    import "amod" as amod {search: "modulemeta-search"};
+    [amod::origin, ("amod" | modulemeta.origin)] == ["search", "search"]
+  '
+  $VALGRIND $Q $JQ -L modulemeta-fallback -ne '
+    import "amod" as selected {search: "modulemeta-search"};
+    import "amod" as fallback;
+    (try ("amod" | modulemeta) catch .) == "module name is ambiguous: amod"
+  '
+)
+
 # Check handling of ~/.jq; these can't move into jq_test.c yet because
 # they depend on $HOME
 if [ "$(HOME="$mods/home1" $VALGRIND $Q $JQ -nr fg)" != foobar ]; then
