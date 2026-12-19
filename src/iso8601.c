@@ -319,6 +319,41 @@ static int parse_offset(iso8601_scanner *s, int *offset) {
   return 1;
 }
 
+const char *iso8601_parse_offset(const char *buf, const char *end, int *offset) {
+  iso8601_scanner s = {buf, end};
+  return parse_offset(&s, offset) ? s.p : NULL;
+}
+
+void iso8601_to_utc(struct tm *tm, int offset) {
+  int minutes = tm->tm_hour * 60 + tm->tm_min - offset / 60;
+  int day = (minutes >= 24 * 60) - (minutes < 0);
+  minutes -= day * 24 * 60;
+  tm->tm_hour = minutes / 60;
+  tm->tm_min = minutes % 60;
+  if (!day)
+    return;
+
+  int64_t year = 1900LL + tm->tm_year;
+  tm->tm_mday += day;
+  if (tm->tm_mday == 0) {
+    if (--tm->tm_mon < 0) {
+      tm->tm_mon = 11;
+      year--;
+    }
+    tm->tm_mday = days_in_month(year, tm->tm_mon + 1);
+  } else if (tm->tm_mday > days_in_month(year, tm->tm_mon + 1)) {
+    tm->tm_mday = 1;
+    if (++tm->tm_mon == 12) {
+      tm->tm_mon = 0;
+      year++;
+    }
+  }
+  tm->tm_year = (int)(year - 1900);
+  int64_t days = days_from_civil(year, tm->tm_mon + 1, tm->tm_mday);
+  tm->tm_wday = iso_wday(days) % 7;
+  tm->tm_yday = (int)(days - days_from_civil(year, 1, 1));
+}
+
 int iso8601_parse(const char *buf, size_t len, double *out) {
   iso8601_scanner s = {buf, buf + len};
   int64_t days, carry = 0;
