@@ -80,13 +80,13 @@ static jv type_error2(jv bad1, jv bad2, const char* msg) {
 
 static inline jv ret_error(jv bad, jv msg) {
   jv_free(bad);
-  return jv_invalid_with_msg(msg);
+  return jv_is_valid(msg) ? jv_invalid_with_msg(msg) : msg;
 }
 
 static inline jv ret_error2(jv bad1, jv bad2, jv msg) {
   jv_free(bad1);
   jv_free(bad2);
-  return jv_invalid_with_msg(msg);
+  return jv_is_valid(msg) ? jv_invalid_with_msg(msg) : msg;
 }
 
 jv binop_plus(jv a, jv b) {

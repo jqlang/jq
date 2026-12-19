@@ -1,4 +1,6 @@
 #include <assert.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -739,6 +741,38 @@ static void jv_test(void) {
     assert(jv_string_length_bytes(jv_copy(str)) == sizeof(big) - 1);
     assert(!strcmp(big, jv_string_value(str)));
     jv_free(str);
+
+    for (int len = 1023; len <= 1025; len++) {
+      jv b = jv_string_fmt("%.*s", len, big);
+      int blen = jv_string_length_bytes(b);
+      assert(blen == len);
+      (void)blen;
+    }
+
+    volatile int huge_width = INT_MAX - 1;
+    errno = ENOENT;
+    jv too_long = jv_string_fmt("%*s", huge_width, "");
+    assert(errno == ENOENT);
+    assert(!jv_is_valid(too_long));
+    {
+      jv formatted = jq_format_error(jv_copy(too_long));
+      jv msg = jv_invalid_get_msg(too_long);
+      int eq_fmt = jv_equal(formatted, jv_string("jq: error: String too long"));
+      int eq_msg = jv_equal(msg, jv_string("String too long"));
+      assert(eq_fmt);
+      assert(eq_msg);
+      (void)eq_fmt;
+      (void)eq_msg;
+    }
+
+#ifdef EOVERFLOW
+    errno = EOVERFLOW;
+    jv err_eoverflow = jv_string_fmt("%s", big);
+    assert(errno == EOVERFLOW);
+    int elen = jv_string_length_bytes(err_eoverflow);
+    assert(elen == (int)(sizeof(big) - 1));
+    (void)elen;
+#endif
   }
 
   /// Objects
