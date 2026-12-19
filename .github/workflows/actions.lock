@@ -6,7 +6,7 @@ workflows:
     '.github/workflows/bsd.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'vmactions/freebsd-vm@v1.6.0'
+        - 'vmactions/freebsd-vm@v1.6.1'
         - 'vmactions/netbsd-vm@v1.5.3'
     '.github/workflows/ci.yml':
         - 'actions/attest@v4.2.2'
@@ -118,9 +118,9 @@ dependencies:
         commit: 'sha1-3c51bf698df1e37b2261f53cb67797b97761185c'
         owner_id: 6759993
         repo_id: 213203501
-    'vmactions/freebsd-vm@v1.6.0':
-        ref: 'v1.6.0'
-        commit: 'sha1-811efaaac0668df8bfb8308c3ec997b5ab50037b'
+    'vmactions/freebsd-vm@v1.6.1':
+        ref: 'v1.6.1'
+        commit: 'sha1-ce0e1b31d546d0c27ad43c9ec18f10bca2487915'
         owner_id: 71690866
         repo_id: 300290246
     'vmactions/netbsd-vm@v1.5.3':

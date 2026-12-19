@@ -18,7 +18,7 @@ jobs:
         with:
           submodules: true
       - name: Build and test
-        uses: vmactions/freebsd-vm@v1.6.0
+        uses: vmactions/freebsd-vm@v1.6.1
         with:
           usesh: true
           cache-after-prepare: true
