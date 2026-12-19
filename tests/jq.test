@@ -1843,6 +1843,22 @@ with_entries(.key |= "KEY_" + .)
 {"a": 1, "b": 2}
 {"KEY_a": 1, "KEY_b": 2}
 
+sort_keys | tojson
+{"z": 1, "a": {"b": 2, "a": 3}, "中": 4, "é": 5}
+"{\"a\":{\"b\":2,\"a\":3},\"z\":1,\"é\":5,\"中\":4}"
+
+.target |= sort_keys | [.target, .other] | map(keys_unsorted)
+{"target": {"z": 1, "a": 2}, "other": {"z": 3, "a": 4}}
+[["a","z"],["z","a"]]
+
+sort_keys | keys_unsorted
+{}
+[]
+
+try sort_keys catch contains("not an object")
+[]
+true
+
 map(has("foo"))
 [{"foo": 42}, {}]
 [true, false]

@@ -975,6 +975,24 @@ jq \'keys\'
 .
 .IP "" 0
 .
+.SS "sort_keys"
+\fBsort_keys\fR returns an object with its keys in Unicode codepoint order, the same order as \fBkeys\fR\. Use it to sort a particular object in a pipeline, including one that will be serialized with \fBtojson\fR\.
+.
+.P
+This filter sorts only the input object\'s own keys\. To sort nested objects too, use \fBwalk(if type == "object" then sort_keys else \. end)\fR\.
+.
+.IP "" 4
+.
+.nf
+
+jq \'sort_keys | tojson\'
+   {"z": 1, "a": {"b": 2, "a": 3}}
+=> "{\e"a\e":{\e"b\e":2,\e"a\e":3},\e"z\e":1}"
+.
+.fi
+.
+.IP "" 0
+.
 .SS "has(key)"
 The builtin function \fBhas\fR returns whether the input object has the given key, or the input array has an element at the given index\.
 .
