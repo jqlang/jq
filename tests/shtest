@@ -153,6 +153,7 @@ done
 
 ## Test JSON sequence support
 cat > $d/expected <<EOF
+jq: ignoring parse error: Unfinished abandoned text at line 1, column 2
 jq: ignoring parse error: Truncated value at line 2, column 5
 jq: ignoring parse error: Truncated value at line 2, column 25
 jq: ignoring parse error: Truncated value at line 2, column 41
@@ -161,6 +162,7 @@ printf '1\0362 3\n[0,1\036[4,5]true"ab"{"c":4\036{}{"d":5,"e":6"\036false\n'|$VA
 cmp $d/out $d/expected
 
 cat > $d/expected <<EOF
+jq: ignoring parse error: Unfinished abandoned text at line 1, column 2
 jq: ignoring parse error: Truncated value at line 2, column 5
 jq: ignoring parse error: Truncated value at line 2, column 25
 jq: ignoring parse error: Truncated value at line 3, column 1
@@ -187,6 +189,17 @@ jq: ignoring parse error: Truncated value at line 1, column 15
 EOF
 printf '\036"\036"12\036"ab\036"a\\\036"ok"\n' | $VALGRIND $Q $JQ -ces --seq --stream '. == [[[],"ok"]]' > /dev/null 2> $d/out
 cmp $d/out $d/expected
+
+# Text before the first RS is reported when that RS arrives, as it is at EOF
+# when no RS follows (#1775); whitespace before the first RS is not
+cat > $d/expected <<EOF
+jq: ignoring parse error: Unfinished abandoned text at line 1, column 2
+EOF
+printf '"\036"ok"\n' | $VALGRIND $Q $JQ -ces --seq '. == ["ok"]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+printf ' \n\036"ok"\n' | $VALGRIND $Q $JQ -ces --seq '. == ["ok"]' > /dev/null 2> $d/out
+cmp $d/out /dev/null
 
 # A syntax error skips the rest of the text, up to the next RS
 cat > $d/expected <<EOF
