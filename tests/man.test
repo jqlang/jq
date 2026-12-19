@@ -126,6 +126,20 @@ null
 1
 15
 
+(.a | .b), .c
+{"a":{"b":1,"c":9},"c":2}
+1
+2
+
+(.a, .c)
+{"a":1,"c":2}
+1
+2
+
+[.a, .c]
+{"a":1,"c":2}
+[1,2]
+
 [.user, .projects[]]
 {"user":"stedolan", "projects": ["jq", "wikiflow"]}
 ["stedolan", "jq", "wikiflow"]
