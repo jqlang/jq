@@ -2398,6 +2398,11 @@ join("-")
 {"a":"x","b":1,"c":null,"d":false}
 "x-1--false"
 
+del(.first) | join(",", "/")
+{"first":"ignored","middle":null,"last":true}
+",true"
+"/true"
+
 try join(1) catch .
 ["a","b"]
 "string (\"a\") and number (1) cannot be added"
