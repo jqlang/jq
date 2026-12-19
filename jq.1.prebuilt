@@ -556,7 +556,10 @@ jq \'\.[] | \.name\'
 .IP "" 0
 .
 .SS "Parenthesis"
-Parenthesis work as a grouping operator just as in any typical programming language\.
+Parentheses group a filter without changing its input or collecting its outputs\. Inside \fB(\.a | \.b)\fR, the pipe passes the result of \fB\.a\fR to \fB\.b\fR\. In \fB(\.a | \.b), \.c\fR, the comma runs both branches on the same original input, so \fB\.c\fR reads from the original object\.
+.
+.P
+A grouped filter can still produce multiple results\. Compare \fB(\.a, \.c)\fR, which emits two values, with \fB[\.a, \.c]\fR, which collects them into one array\.
 .
 .IP "" 4
 .
@@ -565,6 +568,20 @@ Parenthesis work as a grouping operator just as in any typical programming langu
 jq \'(\. + 2) * 5\'
    1
 => 15
+
+jq \'(\.a | \.b), \.c\'
+   {"a":{"b":1,"c":9},"c":2}
+=> 1
+   2
+
+jq \'(\.a, \.c)\'
+   {"a":1,"c":2}
+=> 1
+   2
+
+jq \'[\.a, \.c]\'
+   {"a":1,"c":2}
+=> [1,2]
 .
 .fi
 .
