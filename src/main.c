@@ -713,8 +713,9 @@ int main(int argc, char* argv[]) {
     ret = process(jq, jv_null(), jq_flags, dumpopts, options);
   } else {
     jv value;
-    while (jq_util_input_errors(input_state) == 0 &&
-           (jv_is_valid((value = jq_util_input_next_input(input_state))) || jv_invalid_has_msg(jv_copy(value)))) {
+    // An input that cannot be opened or read is reported and skipped; the
+    // remaining inputs are still processed and the exit status is set below.
+    while (jv_is_valid((value = jq_util_input_next_input(input_state))) || jv_invalid_has_msg(jv_copy(value))) {
       if (jv_is_valid(value)) {
         int status = process(jq, value, jq_flags, dumpopts, options);
         if (status <= 0 && status != JQ_OK_NO_OUTPUT)
