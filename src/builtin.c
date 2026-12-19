@@ -547,18 +547,30 @@ static jv f_tostring(jq_state *jq, jv input) {
   }
 }
 
-// Implements join/1 on an array; the errors match those of + on strings.
-static jv f_join_array(jq_state *jq, jv input, jv sep) {
-  if (jv_get_kind(input) != JV_KIND_ARRAY)
-    return ret_error2(input, sep, jv_string("_join_array input must be an array"));
+// Iterate object values directly instead of collecting them into an array.
+static jv f_join_values(jq_state *jq, jv input, jv sep) {
+  jv_kind kind = jv_get_kind(input);
+  if (kind != JV_KIND_ARRAY && kind != JV_KIND_OBJECT)
+    return ret_error2(input, sep, jv_string("_join_values input must be an array or object"));
+
+  int is_array = kind == JV_KIND_ARRAY;
+  int length = is_array ? jv_array_length(jv_copy(input)) : 0;
+  int i = is_array ? 0 : jv_object_iter(input);
+  int first = 1;
   jv acc = jv_string("");
-  int n = jv_array_length(jv_copy(input));
-  for (int i = 0; i < n; i++) {
-    if (i > 0) {
+  while (is_array ? i < length : jv_object_iter_valid(input, i)) {
+    if (!first) {
       acc = binop_plus(acc, jv_copy(sep));
       if (!jv_is_valid(acc)) break;
     }
-    jv x = jv_array_get(jv_copy(input), i);
+    first = 0;
+    jv x;
+    if (is_array) {
+      x = jv_array_get(jv_copy(input), i++);
+    } else {
+      x = jv_object_iter_value(input, i);
+      i = jv_object_iter_next(input, i);
+    }
     jv_kind k = jv_get_kind(x);
     if (k == JV_KIND_TRUE || k == JV_KIND_FALSE || k == JV_KIND_NUMBER)
       x = f_tostring(jq, x);
@@ -2135,7 +2147,7 @@ BINOPS
   CFUNC(f_tonumber, "tonumber", 1),
   CFUNC(f_toboolean, "toboolean", 1),
   CFUNC(f_tostring, "tostring", 1),
-  CFUNC(f_join_array, "_join_array", 2),
+  CFUNC(f_join_values, "_join_values", 2),
   CFUNC(f_keys, "keys", 1),
   CFUNC(f_keys_unsorted, "keys_unsorted", 1),
   CFUNC(f_startswith, "startswith", 2),
