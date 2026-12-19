@@ -21,6 +21,7 @@
 #include <sys/time.h>
 #include <stdlib.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <assert.h>
 #include <ctype.h>
 #include <limits.h>
@@ -297,6 +298,191 @@ static jv f_endswith(jq_state *jq, jv a, jv b) {
   return ret;
 }
 
+#define MINUS_HASH_THRESHOLD 16
+#define MINUS_HASH_MAX_DEPTH 32
+#define MINUS_HASH_MAX_NODES 64
+
+struct minus_slot {
+  uint64_t hash;
+  jv val;
+};
+
+static uint64_t minus_mix64(uint64_t x) {
+  x ^= x >> 30;
+  x *= 0xbf58476d1ce4e5b9ULL;
+  x ^= x >> 27;
+  x *= 0x94d049bb133111ebULL;
+  x ^= x >> 31;
+  return x;
+}
+
+/* Computes a non-zero hash consistent with jv_equal() without consuming v.
+ * Returns 1 on success, or 0 if v exceeds the depth/node bound. */
+static int minus_value_hash(jv v, int depth, int *budget, uint64_t *out) {
+  if (depth > MINUS_HASH_MAX_DEPTH || *budget <= 0)
+    return 0;
+  (*budget)--;
+
+  uint64_t h;
+  switch (jv_get_kind(v)) {
+  case JV_KIND_NULL:
+    h = 0x1111111111111111ULL;
+    break;
+  case JV_KIND_FALSE:
+    h = 0x2222222222222222ULL;
+    break;
+  case JV_KIND_TRUE:
+    h = 0x3333333333333333ULL;
+    break;
+  case JV_KIND_NUMBER: {
+    double d = jv_number_value(v);
+    uint64_t bits = 0;
+    if (isnan(d)) {
+      bits = 0x7ff8000000000000ULL;
+    } else {
+      if (d == 0.0)
+        d = 0.0;
+      memcpy(&bits, &d, sizeof(d) < sizeof(bits) ? sizeof(d) : sizeof(bits));
+    }
+    h = minus_mix64(bits ^ 0x4444444444444444ULL);
+    break;
+  }
+  case JV_KIND_STRING: {
+    uint64_t sh = (uint64_t)jv_string_hash(jv_copy(v));
+    h = minus_mix64(sh ^ 0x5555555555555555ULL);
+    break;
+  }
+  case JV_KIND_ARRAY: {
+    int len = jv_array_length(jv_copy(v));
+    if (len > *budget)
+      return 0;
+    h = minus_mix64(((uint64_t)(unsigned int)len << 8) ^ 0x6666666666666666ULL);
+    for (int i = 0; i < len; i++) {
+      jv elem = jv_array_get(jv_copy(v), i);
+      uint64_t eh = 0;
+      int ok = minus_value_hash(elem, depth + 1, budget, &eh);
+      jv_free(elem);
+      if (!ok)
+        return 0;
+      h = minus_mix64(h ^ (eh + 0x9e3779b97f4a7c15ULL + (uint64_t)i));
+    }
+    break;
+  }
+  case JV_KIND_OBJECT: {
+    int len = jv_object_length(jv_copy(v));
+    if (len > *budget)
+      return 0;
+    uint64_t acc = 0;
+    jv_object_foreach(v, key, val) {
+      uint64_t kh = (uint64_t)jv_string_hash(key);
+      uint64_t vh = 0;
+      int ok = minus_value_hash(val, depth + 1, budget, &vh);
+      jv_free(val);
+      if (!ok)
+        return 0;
+      acc += minus_mix64(kh ^ (vh * 0x9e3779b97f4a7c15ULL));
+    }
+    h = minus_mix64(acc ^ (((uint64_t)(unsigned int)len << 8) | 0x77ULL));
+    break;
+  }
+  default:
+    return 0;
+  }
+  *out = h ? h : 1;
+  return 1;
+}
+
+static void minus_slots_free(struct minus_slot *slots, size_t cap) {
+  for (size_t i = 0; i < cap; i++) {
+    if (slots[i].hash)
+      jv_free(slots[i].val);
+  }
+  jv_mem_free(slots);
+}
+
+/* Fast O(na + nb) array subtraction using an open-addressing hash set over b.
+ * Borrows a and b (does not consume them). Returns a valid result array, an
+ * invalid jv with an error message, or a bare jv_invalid() to request fallback
+ * to the linear scan. */
+static jv array_minus_hash(jv a, jv b, int nb) {
+  size_t cap = 32;
+  while (cap < (size_t)nb * 2) {
+    if (cap > (SIZE_MAX >> 1) / sizeof(struct minus_slot))
+      return jv_invalid();
+    cap <<= 1;
+  }
+  size_t mask = cap - 1;
+  struct minus_slot *slots = jv_mem_calloc(cap, sizeof(struct minus_slot));
+
+  jv_array_foreach(b, j, y) {
+    int budget = MINUS_HASH_MAX_NODES;
+    uint64_t h = 0;
+    if (!minus_value_hash(y, 0, &budget, &h)) {
+      jv_free(y);
+      minus_slots_free(slots, cap);
+      return jv_invalid();
+    }
+    size_t pos = (size_t)h & mask;
+    for (;;) {
+      if (slots[pos].hash == 0) {
+        slots[pos].hash = h;
+        slots[pos].val = y;
+        break;
+      }
+      if (slots[pos].hash == h) {
+        if (jv_identical(jv_copy(y), jv_copy(slots[pos].val))) {
+          jv_free(y);
+          break;
+        }
+        int eq = jv_equal(jv_copy(y), jv_copy(slots[pos].val));
+        if (eq < 0) {
+          jv_free(y);
+          minus_slots_free(slots, cap);
+          return jv_invalid();
+        }
+        if (eq) {
+          jv_free(y);
+          break;
+        }
+      }
+      pos = (pos + 1) & mask;
+    }
+  }
+
+  jv out = jv_array();
+  jv_array_foreach(a, i, x) {
+    int include = 1;
+    int budget = MINUS_HASH_MAX_NODES;
+    uint64_t h = 0;
+    if (minus_value_hash(x, 0, &budget, &h)) {
+      size_t pos = (size_t)h & mask;
+      while (slots[pos].hash != 0) {
+        if (slots[pos].hash == h) {
+          int eq = jv_equal(jv_copy(x), jv_copy(slots[pos].val));
+          if (eq < 0) {
+            jv_free(x);
+            jv_free(out);
+            minus_slots_free(slots, cap);
+            return jv_invalid_with_msg(jv_string("Equality check too deep"));
+          }
+          if (eq) {
+            include = 0;
+            break;
+          }
+        }
+        pos = (pos + 1) & mask;
+      }
+    }
+    if (include)
+      out = jv_array_append(out, x);
+    else
+      jv_free(x);
+  }
+
+  minus_slots_free(slots, cap);
+  return out;
+}
+
 jv binop_minus(jv a, jv b) {
   if (jv_get_kind(a) == JV_KIND_NUMBER && jv_get_kind(b) == JV_KIND_NUMBER) {
     jv r = jv_number(jv_number_value(a) - jv_number_value(b));
@@ -304,6 +490,26 @@ jv binop_minus(jv a, jv b) {
     jv_free(b);
     return r;
   } else if (jv_get_kind(a) == JV_KIND_ARRAY && jv_get_kind(b) == JV_KIND_ARRAY) {
+    int na = jv_array_length(jv_copy(a));
+    if (na == 0) {
+      jv_free(a);
+      jv_free(b);
+      return jv_array();
+    }
+    int nb = jv_array_length(jv_copy(b));
+    if (nb == 0) {
+      jv_free(b);
+      return a;
+    }
+    if (na >= 4 && nb >= MINUS_HASH_THRESHOLD) {
+      jv hashed = array_minus_hash(a, b, nb);
+      if (jv_is_valid(hashed) || jv_invalid_has_msg(jv_copy(hashed))) {
+        jv_free(a);
+        jv_free(b);
+        return hashed;
+      }
+      jv_free(hashed);
+    }
     jv out = jv_array();
     jv_array_foreach(a, i, x) {
       int include = 1;
@@ -322,8 +528,9 @@ jv binop_minus(jv a, jv b) {
         }
       }
       if (include)
-        out = jv_array_append(out, jv_copy(x));
-      jv_free(x);
+        out = jv_array_append(out, x);
+      else
+        jv_free(x);
     }
     jv_free(a);
     jv_free(b);
