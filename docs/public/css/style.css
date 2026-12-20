@@ -114,3 +114,9 @@ mark {
     }
   }
 }
+
+/* Keep the section highlighted when ScrollSpy selects one of its topics. */
+#contents .nav-item:has(details .nav-link.active) > div > .nav-link {
+  color: var(--bs-nav-pills-link-active-color);
+  background-color: var(--bs-nav-pills-link-active-bg);
+}

@@ -18,8 +18,22 @@
         </div>
         <ul class="offcanvas-md-body nav nav-pills flex-column">
           {%- for section in sections %}
-          <li class="nav-item" data-bs-dismiss="offcanvas" data-bs-target="#contents">
-            <a class="nav-link" href="#{{ section.title | section_id }}">{{ section.title }}</a>
+          <li class="nav-item">
+            <div data-bs-dismiss="offcanvas" data-bs-target="#contents">
+              <a class="nav-link" href="#{{ section.title | section_id }}">{{ section.title }}</a>
+            </div>
+            {%- if section.entries %}
+            <details class="ms-3 small">
+              <summary class="mb-1">Topics<span class="visually-hidden"> in {{ section.title }}</span></summary>
+              <ul class="list-unstyled mb-2">
+                {%- for entry in section.entries %}
+                <li data-bs-dismiss="offcanvas" data-bs-target="#contents">
+                  <a class="nav-link py-1" href="#{{ entry.title | entry_id }}">{{ entry.title | markdownify | no_paragraph }}</a>
+                </li>
+                {%- endfor %}
+              </ul>
+            </details>
+            {%- endif %}
           </li>
           {%- endfor %}
         </ul>
