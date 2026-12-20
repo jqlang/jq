@@ -272,10 +272,6 @@ int block_has_only_binders_and_imports(block binders, int bindflags) {
   return 1;
 }
 
-static int inst_is_binder(inst *i, int bindflags) {
-  return !((opcode_describe(i->op)->flags & bindflags) != bindflags && i->op != MODULEMETA);
-}
-
 int block_has_only_binders(block binders, int bindflags) {
   bindflags |= OP_HAS_BINDING;
   bindflags &= ~OP_BIND_WILDCARD;
@@ -917,12 +913,6 @@ int block_has_main(block top) {
     if (c->op == TOP)
       return 1;
   }
-  return 0;
-}
-
-int block_is_funcdef(block b) {
-  if (b.first != NULL && b.first->op == CLOSURE_CREATE)
-    return 1;
   return 0;
 }
 
