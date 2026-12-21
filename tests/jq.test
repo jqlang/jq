@@ -3034,3 +3034,13 @@ null
 try ((reduce range(10001) as $_ ({}; {a: .})) as $x | [$x, $x] | unique) catch .
 null
 "Comparison too deep"
+
+# keys added after many deletions keep working and stay in insertion order
+reduce range(100) as $i ({}; .["k\($i)"] = $i | if $i >= 3 then del(.["k\($i-3)"]) else . end) | [length, keys_unsorted, .k99]
+null
+[3,["k97","k98","k99"],99]
+
+# an object emptied by deletions can be filled again
+reduce range(20) as $i ({}; .["k\($i)"] = $i) | reduce range(20) as $i (.; del(.["k\($i)"])) | [length, (reduce range(20) as $i (.; .["n\($i)"] = $i) | length, .n19)]
+null
+[0,20,19]
