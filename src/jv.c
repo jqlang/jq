@@ -1848,7 +1848,6 @@ static int jvp_object_contains(jv a, jv b, int depth) {
 /*
  * Objects (public interface)
  */
-#define DEFAULT_OBJECT_SIZE 8
 jv jv_object(void) {
   return jvp_object_new(8);
 }
