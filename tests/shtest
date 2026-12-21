@@ -242,6 +242,26 @@ printf '\036a\n\036b\n' > $d/expected
 printf '\0361\n' | $VALGRIND $Q $JQ --seq -r '"a","b"' > $d/out
 cmp $d/out $d/expected
 
+# --seq -ra takes the ASCII-output raw branch
+printf '\036"\\u00e9"\n\036"b"\n' > $d/expected
+printf '\0361\n' | $VALGRIND $Q $JQ --seq -ra '"\u00e9","b"' > $d/out
+cmp $d/out $d/expected
+
+# --seq --raw-output0 also emits the RS, after the NUL check
+printf '\036a\0\036b\0' > $d/expected
+printf '\036["a","b"]\n' | $VALGRIND $Q $JQ --seq --raw-output0 '.[]' > $d/out
+cmp $d/out $d/expected
+printf '\036a\0' > $d/expected
+if printf '\036["a","c\\u0000d","b"]\n' | $VALGRIND $Q $JQ --seq --raw-output0 '.[]' > $d/out 2>/dev/null; then
+  echo "Should exit error on string containing NUL with --seq --raw-output0" 1>&2
+  exit 1
+elif [ $? -ne 5 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+else
+  cmp $d/out $d/expected
+fi
+
 # Test control characters for #2909
 cat > $d/expected <<EOF
 jq: parse error: Invalid string: control characters from U+0000 through U+001F must be escaped at line 1, column 3
