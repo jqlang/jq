@@ -1720,9 +1720,18 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
 
   const char *input = jv_string_value(a);
   const char *fmt = jv_string_value(b);
-  const char *end = strptime(input, fmt, &tm);
-  if (end == NULL || (*end != '\0' && !isspace((unsigned char)*end))) {
-    return ret_error2(a, b, jv_string_fmt("date \"%s\" does not match format \"%s\"", input, fmt));
+  size_t input_len = jv_string_length_bytes(jv_copy(a));
+  size_t fmt_len = jv_string_length_bytes(jv_copy(b));
+  const char *end = strlen(fmt) == fmt_len ? strptime(input, fmt, &tm) : NULL;
+  if (end == NULL || (end != input + input_len && !isspace((unsigned char)*end))) {
+    jv a_str = jv_dump_string(jv_copy(a), 0);
+    jv b_str = jv_dump_string(jv_copy(b), 0);
+    jv msg = jv_string_fmt("date %s does not match format %s",
+                           jv_is_valid(a_str) ? jv_string_value(a_str) : "<value too large>",
+                           jv_is_valid(b_str) ? jv_string_value(b_str) : "<value too large>");
+    jv_free(a_str);
+    jv_free(b_str);
+    return ret_error2(a, b, msg);
   }
   jv_free(b);
   /*
@@ -1756,9 +1765,9 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
     set_tm_yday(&tm);
 #endif
   jv r = tm2jv(&tm, 0);
-  if (*end != '\0')
-    r = jv_array_append(r, jv_string(end));
-  jv_free(a); // must come after `*end` because `end` is a pointer into `a`'s string
+  if (end != input + input_len)
+    r = jv_array_append(r, jv_string_sized(end, (input + input_len) - end));
+  jv_free(a); // must come after `end` because `end` is a pointer into `a`'s string
   return r;
 }
 
