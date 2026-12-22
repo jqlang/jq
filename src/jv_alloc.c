@@ -159,21 +159,12 @@ void* jv_mem_calloc(size_t nemb, size_t sz) {
   return p;
 }
 
-void* jv_mem_calloc_unguarded(size_t nemb, size_t sz) {
-  assert(nemb > 0 && sz > 0);
-  return calloc(nemb, sz);
-}
-
 char* jv_mem_strdup(const char *s) {
   char *p = strdup(s);
   if (!p) {
     memory_exhausted();
   }
   return p;
-}
-
-char* jv_mem_strdup_unguarded(const char *s) {
-  return strdup(s);
 }
 
 void jv_mem_free(void* p) {
