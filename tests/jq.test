@@ -805,6 +805,16 @@ null
 [[], {}, [1,2], {"a":42}, "asdf", "\u03bc"]
 [0, 0, 2, 1, 4, 1]
 
+# Replacements, missing keys and updates to a shared object
+[length, (.a = 2 | length), (del(.b, .missing) | length), (del(.a) | .a = 3 | length), length]
+{"a":1,"b":null}
+[2,2,1,2,2]
+
+# Assign consecutive IDs across table growth after a deletion
+del(.a) | reduce range(20) as $i (.; .[($i|tostring)] = length) | [length, .["0"], .["19"]]
+{"a":1,"b":null}
+[21,1,20]
+
 utf8bytelength
 "asdf\u03bc"
 6
