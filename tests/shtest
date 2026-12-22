@@ -1360,4 +1360,16 @@ if $VALGRIND $JQ -n --slurpfile x $d/truncated.json '$x' >/dev/null 2>$d/err; th
 fi
 grep -q "^jq: Failed to load --slurpfile x .*truncated.json: Unfinished JSON term" $d/err
 
+# --stream must reject the same malformed inputs as the normal parser (#3826)
+for bad in '[[1][2]]' '[[] []]' '[{} []]' '{"a": [] []}' '{"a": {} []}' '{"a": "b": 1}'; do
+  if printf '%s\n' "$bad" | $JQ -c --stream . > $d/out 2>&1; then
+    printf 'Error expected but jq exited successfully: %s\n' "$bad" 1>&2
+    exit 2
+  fi
+  if ! grep -q 'parse error' $d/out; then
+    printf 'Expected a parse error for: %s\n' "$bad" 1>&2
+    exit 2
+  fi
+done
+
 exit 0
