@@ -2140,6 +2140,21 @@ null
 null
 [1425599507.25,1425599507.25,1425599507.25]
 
+# UTC offsets must not change how the same fractional instant rounds.
+[("2026-01-01T00:00:00.000015378Z", "2025-12-31T16:00:00.000015378-08:00", "2026-01-01T09:00:00.000015378+09:00") | fromdateiso8601] | unique | length
+null
+1
+
+# The same millisecond after the epoch on different calendar days.
+[("1970-01-01T00:00:00.001Z", "1969-12-31T16:00:00.001-08:00") | fromdateiso8601 * 1000 | floor]
+null
+[1,1]
+
+# Fractional hours that represent a whole number of seconds.
+"1970-01-01T00.2825Z" | fromdateiso8601
+null
+1017
+
 # UTC offsets; an absent offset means UTC
 [("2015-03-06T08:51:47+09:00", "2015-03-06T08:51:47+0900", "2015-03-06T08:51:47+09", "2015-03-05T18:21:47-05:30", "2015-03-05T23:51:47z", "2015-03-05T23:51:47") | fromdateiso8601]
 null
