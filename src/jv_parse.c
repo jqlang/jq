@@ -627,7 +627,7 @@ static int seq_check_truncation(struct jv_parser* p) {
 
 static int stream_seq_check_truncation(struct jv_parser* p) {
   jv_kind k = jv_get_kind(p->next);
-  return (p->stacklen > 0 || k == JV_KIND_NUMBER || k == JV_KIND_TRUE || k == JV_KIND_FALSE || k == JV_KIND_NULL);
+  return (p->stacklen > 0 || (!p->last_ch_was_ws && (p->tokenpos > 0 || k == JV_KIND_NUMBER || k == JV_KIND_TRUE || k == JV_KIND_FALSE || k == JV_KIND_NULL)));
 }
 
 static int parse_is_top_num(struct jv_parser* p) {
@@ -841,16 +841,17 @@ jv jv_parser_next(struct jv_parser* p) {
     }
     // p->next is either invalid (nothing here, but no syntax error)
     // or valid (this is the value). either way it's the thing to return
+    if ((p->flags & JV_PARSE_SEQ) && !p->last_ch_was_ws && jv_get_kind(p->next) == JV_KIND_NUMBER) {
+      jv_free(p->next);
+      p->next = jv_invalid();
+      return make_error(p, "Potentially truncated top-level numeric value at EOF at line %d, column %d", p->line, p->column);
+    }
     if ((p->flags & JV_PARSE_STREAMING) && jv_is_valid(p->next)) {
       value = JV_ARRAY(jv_copy(p->path), p->next); // except in streaming mode we've got to make it [path,value]
     } else {
       value = p->next;
     }
     p->next = jv_invalid();
-    if ((p->flags & JV_PARSE_SEQ) && !p->last_ch_was_ws && jv_get_kind(value) == JV_KIND_NUMBER) {
-      jv_free(value);
-      return make_error(p, "Potentially truncated top-level numeric value at EOF at line %d, column %d", p->line, p->column);
-    }
     return value;
   }
 }
