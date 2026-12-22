@@ -28,6 +28,12 @@ extern void jv_tsd_dtoa_ctx_init();
 #include <oniguruma.h>
 #endif
 
+#ifdef USE_LANDLOCK
+#include <linux/landlock.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#endif
+
 #if !defined(HAVE_ISATTY) && defined(HAVE__ISATTY)
 #undef isatty
 #define isatty _isatty
@@ -297,6 +303,72 @@ static void stderr_cb(void *data, jv input) {
   jv_free(input);
 }
 
+#ifdef USE_LANDLOCK
+/*
+ * Like pledge("stdio rpath") on OpenBSD: jq only reads files and writes to
+ * already open descriptors, so give up everything else that Landlock covers.
+ * The ruleset has no exceptions: every access it handles is denied.
+ *
+ * This is best effort. Landlock may be missing, disabled, or blocked by a
+ * seccomp filter, and jq has to keep working in all of those cases.
+ */
+static void restrict_self(void) {
+  int abi = syscall(SYS_landlock_create_ruleset, NULL, 0,
+                    LANDLOCK_CREATE_RULESET_VERSION);
+  if (abi < 1)
+    return;
+
+  struct landlock_ruleset_attr attr = {
+    .handled_access_fs =
+      LANDLOCK_ACCESS_FS_EXECUTE |
+      LANDLOCK_ACCESS_FS_WRITE_FILE |
+      LANDLOCK_ACCESS_FS_REMOVE_DIR |
+      LANDLOCK_ACCESS_FS_REMOVE_FILE |
+      LANDLOCK_ACCESS_FS_MAKE_CHAR |
+      LANDLOCK_ACCESS_FS_MAKE_DIR |
+      LANDLOCK_ACCESS_FS_MAKE_REG |
+      LANDLOCK_ACCESS_FS_MAKE_SOCK |
+      LANDLOCK_ACCESS_FS_MAKE_FIFO |
+      LANDLOCK_ACCESS_FS_MAKE_BLOCK |
+      LANDLOCK_ACCESS_FS_MAKE_SYM,
+  };
+  /* Newer rights need both the kernel headers and the running kernel. */
+#ifdef LANDLOCK_ACCESS_FS_TRUNCATE
+  if (abi >= 3)
+    attr.handled_access_fs |= LANDLOCK_ACCESS_FS_TRUNCATE;
+#endif
+#ifdef LANDLOCK_ACCESS_NET_BIND_TCP
+  if (abi >= 4)
+    attr.handled_access_net =
+      LANDLOCK_ACCESS_NET_BIND_TCP | LANDLOCK_ACCESS_NET_CONNECT_TCP;
+#endif
+#ifdef LANDLOCK_ACCESS_FS_IOCTL_DEV
+  if (abi >= 5)
+    attr.handled_access_fs |= LANDLOCK_ACCESS_FS_IOCTL_DEV;
+#endif
+#ifdef LANDLOCK_SCOPE_SIGNAL
+  if (abi >= 6)
+    attr.scoped = LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL;
+#endif
+#ifdef LANDLOCK_ACCESS_FS_RESOLVE_UNIX
+  if (abi >= 9)
+    attr.handled_access_fs |= LANDLOCK_ACCESS_FS_RESOLVE_UNIX;
+#endif
+#ifdef LANDLOCK_ACCESS_NET_BIND_UDP
+  if (abi >= 10)
+    attr.handled_access_net |=
+      LANDLOCK_ACCESS_NET_BIND_UDP | LANDLOCK_ACCESS_NET_CONNECT_SEND_UDP;
+#endif
+
+  int fd = syscall(SYS_landlock_create_ruleset, &attr, sizeof(attr), 0);
+  if (fd < 0)
+    return;
+  if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0)
+    (void)syscall(SYS_landlock_restrict_self, fd, 0);
+  close(fd);
+}
+#endif
+
 #ifdef WIN32
 int umain(int argc, char* argv[]);
 
@@ -343,6 +415,10 @@ int main(int argc, char* argv[]) {
     perror("pledge");
     exit(JQ_ERROR_SYSTEM);
   }
+#endif
+
+#ifdef USE_LANDLOCK
+  restrict_self();
 #endif
 
 #ifdef WIN32
