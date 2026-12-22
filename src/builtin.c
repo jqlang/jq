@@ -2069,6 +2069,28 @@ static jv f_strflocaltime(jq_state *jq, jv a, jv b) {
 }
 #endif
 
+/*
+ * Not strftime("%Y-%m-%dT%H:%M:%SZ"): glibc does not pad %Y to four digits,
+ * and C libraries disagree on years outside 0000 to 9999.  Those get a sign
+ * and at least six digits, which is how fromdateiso8601 reads them.
+ */
+static jv f_todateiso8601(jq_state *jq, jv a) {
+  if (jv_get_kind(a) == JV_KIND_NUMBER) {
+    a = f_gmtime(jq, a);
+    if (!jv_is_valid(a))
+      return a;
+  } else if (jv_get_kind(a) != JV_KIND_ARRAY) {
+    return ret_error(a, jv_string("todateiso8601 requires parsed datetime inputs"));
+  }
+  struct tm tm;
+  if (!jv2tm(a, &tm, 0))
+    return jv_invalid_with_msg(jv_string("todateiso8601 requires parsed datetime inputs"));
+  long long year = tm.tm_year + 1900LL;
+  return jv_string_fmt(year >= 0 && year <= 9999 ? "%04lld-%02d-%02dT%02d:%02d:%02dZ"
+                                                 : "%+07lld-%02d-%02dT%02d:%02d:%02dZ",
+                       year, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+}
+
 #ifdef HAVE_GETTIMEOFDAY
 static jv f_now(jq_state *jq, jv a) {
   jv_free(a);
@@ -2189,6 +2211,7 @@ BINOPS
   CFUNC(f_strptime, "strptime", 2),
   CFUNC(f_strftime, "strftime", 2),
   CFUNC(f_strflocaltime, "strflocaltime", 2),
+  CFUNC(f_todateiso8601, "todateiso8601", 1),
   CFUNC(f_mktime, "mktime", 1),
   CFUNC(f_gmtime, "gmtime", 1),
   CFUNC(f_localtime, "localtime", 1),
