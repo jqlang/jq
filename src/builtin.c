@@ -734,14 +734,19 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
     return line;
   } else if (!strcmp(fmt_s, "html")) {
     jv_free(fmt);
-    return escape_string(f_tostring(jq, input), "&&amp;\0<&lt;\0>&gt;\0'&apos;\0\"&quot;\0");
+    input = f_tostring(jq, input);
+    if (!jv_is_valid(input))
+      return input;
+    return escape_string(input, "&&amp;\0<&lt;\0>&gt;\0'&apos;\0\"&quot;\0");
   } else if (!strcmp(fmt_s, "uri")) {
     jv_free(fmt);
     input = f_tostring(jq, input);
+    if (!jv_is_valid(input))
+      return input;
     const char* s = jv_string_value(input);
     int len = jv_string_length_bytes(jv_copy(input));
     char *result = jv_mem_alloc((size_t)len * 3 + 1);
-    uint32_t ri = 0;
+    size_t ri = 0;
     for (int i = 0; i < len; i++) {
       unsigned c = (unsigned)(unsigned char)s[i];
       if (c < 128 && URI_UNRESERVED[c]) {
@@ -752,13 +757,20 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
         result[ri++] = "0123456789ABCDEF"[c & 0x0F];
       }
     }
-    jv line = jv_string_sized(result, ri);
+    if (ri >= INT_MAX) {
+      free(result);
+      jv_free(input);
+      return jv_invalid_with_msg(jv_string("String too long"));
+    }
+    jv line = jv_string_sized(result, (int)ri);
     free(result);
     jv_free(input);
     return line;
   } else if (!strcmp(fmt_s, "urid")) {
     jv_free(fmt);
     input = f_tostring(jq, input);
+    if (!jv_is_valid(input))
+      return input;
     const char *errmsg = "is not a valid uri encoding";
     const char *s = jv_string_value(input);
     int len = jv_string_length_bytes(jv_copy(input));
@@ -847,6 +859,8 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
   } else if (!strcmp(fmt_s, "base64")) {
     jv_free(fmt);
     input = f_tostring(jq, input);
+    if (!jv_is_valid(input))
+      return input;
     jv line = jv_string("");
     const unsigned char* data = (const unsigned char*)jv_string_value(input);
     int len = jv_string_length_bytes(jv_copy(input));
@@ -864,12 +878,16 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
       if (n < 3) buf[3] = '=';
       if (n < 2) buf[2] = '=';
       line = jv_string_append_buf(line, buf, sizeof(buf));
+      if (!jv_is_valid(line))
+        break;
     }
     jv_free(input);
     return line;
   } else if (!strcmp(fmt_s, "base64d")) {
     jv_free(fmt);
     input = f_tostring(jq, input);
+    if (!jv_is_valid(input))
+      return input;
     const unsigned char* data = (const unsigned char*)jv_string_value(input);
     int len = jv_string_length_bytes(jv_copy(input));
     size_t decoded_len = MAX((3 * (size_t)len) / 4, (size_t)1); // 3 usable bytes for every 4 bytes of input
