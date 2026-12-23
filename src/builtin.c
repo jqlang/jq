@@ -746,7 +746,7 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
     const char* s = jv_string_value(input);
     int len = jv_string_length_bytes(jv_copy(input));
     char *result = jv_mem_alloc((size_t)len * 3 + 1);
-    uint32_t ri = 0;
+    size_t ri = 0;
     for (int i = 0; i < len; i++) {
       unsigned c = (unsigned)(unsigned char)s[i];
       if (c < 128 && URI_UNRESERVED[c]) {
@@ -757,7 +757,12 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
         result[ri++] = "0123456789ABCDEF"[c & 0x0F];
       }
     }
-    jv line = jv_string_sized(result, ri);
+    if (ri >= INT_MAX) {
+      free(result);
+      jv_free(input);
+      return jv_invalid_with_msg(jv_string("String too long"));
+    }
+    jv line = jv_string_sized(result, (int)ri);
     free(result);
     jv_free(input);
     return line;
@@ -873,6 +878,8 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
       if (n < 3) buf[3] = '=';
       if (n < 2) buf[2] = '=';
       line = jv_string_append_buf(line, buf, sizeof(buf));
+      if (!jv_is_valid(line))
+        break;
     }
     jv_free(input);
     return line;
