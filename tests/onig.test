@@ -247,6 +247,11 @@ sub("(?<x>.)"; "\(.x)!")
 "aB"
 ["AB","ab","cc"]
 
+# the text around many multibyte matches is kept
+"aé🚀b" * 1000 | [gsub("é(?<x>🚀)"; .x, "-")] == ["a🚀b" * 1000, "a-b" * 1000]
+null
+true
+
 # splits
 [splits("")]
 "ab"
@@ -263,4 +268,8 @@ sub("(?<x>.)"; "\(.x)!")
 [splits("b+"; "i")]
 "abAABBabA"
 ["a","AA","a","A"]
+
+"aé🚀b" * 1000 | [splits("é🚀")] == ["a", (range(999) | "ba"), "b"]
+null
+true
 
