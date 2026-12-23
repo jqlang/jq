@@ -97,27 +97,31 @@ def scan($re): scan($re; null);
 
 # splits/1 produces a stream; split/1 is retained for backward compatibility.
 def splits($re; $flags):
-  .[foreach (match($re; $flags+"g"), null) as {$offset, $length}
-      (null; {start: .next, end: $offset, next: ($offset+$length)})];
+  _match_impl($re; $flags+"g"; false) as $matches | _split_matches($matches)[];
 def splits($re): splits($re; null);
 
 # split emits an array for backward compatibility
 def split($re; $flags): [ splits($re; $flags) ];
 
+# transpose a possibly jagged matrix, quickly;
+# rows are padded with nulls so the result is always rectangular.
+def transpose: [range(0; map(length)|max // 0) as $i | [.[][$i]]];
+
 # If s contains capture variables, then create a capture object and pipe it to s, bearing
 # in mind that s could be a stream
 def sub($re; s; $flags):
    . as $in
-   | (reduce match($re; $flags) as $edit
-        ({result: [], previous: 0};
-            $in[ .previous: ($edit | .offset) ] as $gap
+   | _match_impl($re; $flags; false) as $edits
+   | if $edits == [] then $in else
+       _split_matches($edits) as $gaps
+       | ([range($edits|length) as $i
             # create the "capture" objects (one per item in s)
-            | [reduce ( $edit | .captures | .[] | select(.name != null) ) as {$name, $string}
+            | [reduce ( $edits[$i].captures[] | select(.name != null) ) as {$name, $string}
                  ({}; . + {($name): ($string // .[$name])}) | s ] as $inserts
-            | reduce range(0; $inserts|length) as $ix (.; .result[$ix] += $gap + $inserts[$ix])
-            | .previous = ($edit | .offset + .length ) )
-          | .result[] + $in[.previous:] )
-      // $in;
+            | [$gaps[$i] + $inserts[]]]
+          | transpose[] | join("") + $gaps[-1])
+         // $in
+     end;
 
 def sub($re; s): sub($re; s; "");
 
@@ -166,9 +170,6 @@ def combinations(n):
     . as $dot
       | [range(n) | $dot]
       | combinations;
-# transpose a possibly jagged matrix, quickly;
-# rows are padded with nulls so the result is always rectangular.
-def transpose: [range(0; map(length)|max // 0) as $i | [.[][$i]]];
 def in(xs): . as $x | xs | has($x);
 def inside(xs): . as $x | xs | contains($x);
 def repeat(exp):
