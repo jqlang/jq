@@ -291,7 +291,7 @@ static int process_dependencies(jq_state *jq, jv jq_origin, jv lib_origin, block
         continue;
       }
       jv emsg = jv_invalid_get_msg(resolved);
-      jq_report_error(jq, jv_string_fmt("jq: error: %s\n",jv_string_value(emsg)));
+      jq_report_error(jq, jv_string_fmt("jq: error: %s",jv_string_value(emsg)));
       jv_free(emsg);
       jv_free(deps);
       jv_free(jq_origin);
@@ -347,7 +347,7 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
   jv data;
   for (struct loading_lib *l = lib_state->loading; l; l = l->next) {
     if (strcmp(l->name, jv_string_value(lib_path)) == 0) {
-      jq_report_error(jq, jv_string_fmt("jq: error: circular import of %s\n",
+      jq_report_error(jq, jv_string_fmt("jq: error: circular import of %s",
                                         jv_string_value(lib_path)));
       *out_block = gen_noop();
       jv_free(lib_path);
@@ -366,7 +366,7 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
         data = jv_invalid_get_msg(data);
       else
         data = jv_string("unknown error");
-      jq_report_error(jq, jv_string_fmt("jq: error loading data file %s: %s\n", jv_string_value(lib_path), jv_string_value(data)));
+      jq_report_error(jq, jv_string_fmt("jq: error loading data file %s: %s", jv_string_value(lib_path), jv_string_value(data)));
       nerrors++;
     }
   } else if (is_data) {
