@@ -610,6 +610,16 @@ static void jv_test(void) {
     assert(strcmp(jv_string_value(v), "Expected separator between values at line 1, column 9 (while parsing '{\"a':\"12\"}')") == 0);
     jv_free(v);
   }
+  {
+    struct jv_parser *parser = jv_parser_new(JV_PARSE_STREAM_ERRORS);
+    const char *input = "invalid";
+    jv_parser_set_buf(parser, input, strlen(input), 0);
+    jv v = jv_parser_next(parser);
+    assert(jv_get_kind(v) == JV_KIND_INVALID);
+    assert(jv_invalid_has_msg(jv_copy(v)));
+    jv_free(v);
+    jv_parser_free(parser);
+  }
   /// Arrays and numbers
   {
     jv a = jv_array();
