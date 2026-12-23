@@ -453,6 +453,7 @@ int main(int argc, char* argv[]) {
           _setmode(fileno(stdin),  _O_BINARY);
           _setmode(fileno(stdout), _O_BINARY);
           _setmode(fileno(stderr), _O_BINARY);
+          _set_fmode(_O_BINARY);
 #endif
         } else if (isoption(&text, 0, "tab", is_short)) {
           dumpopts &= ~JV_PRINT_INDENT_FLAGS(7);
