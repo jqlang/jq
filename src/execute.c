@@ -49,6 +49,8 @@ struct jq_state {
   void *debug_cb_data;
   jq_msg_cb stderr_cb;
   void *stderr_cb_data;
+
+  struct regex_cache *regex_cache;
 };
 
 struct closure {
@@ -1109,6 +1111,8 @@ jq_state *jq_init(void) {
 
   jq->nomem_handler = NULL;
   jq->nomem_handler_data = NULL;
+
+  jq->regex_cache = NULL;
   return jq;
 }
 
@@ -1159,6 +1163,7 @@ void jq_teardown(jq_state **jq) {
   bytecode_free(old_jq->bc);
   old_jq->bc = 0;
   jv_free(old_jq->attrs);
+  regex_cache_free(old_jq->regex_cache);
 
   jv_mem_free(old_jq);
 }
@@ -1341,6 +1346,10 @@ void jq_set_stderr_cb(jq_state *jq, jq_msg_cb cb, void *data) {
 void jq_get_stderr_cb(jq_state *jq, jq_msg_cb *cb, void **data) {
   *cb = jq->stderr_cb;
   *data = jq->stderr_cb_data;
+}
+
+struct regex_cache **_jq_regex_cache(jq_state *jq) {
+  return &jq->regex_cache;
 }
 
 void
