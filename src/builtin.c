@@ -224,7 +224,8 @@ static jv f_ ## name(jq_state *jq, jv input) { \
   if (jv_get_kind(input) != JV_KIND_NUMBER) { \
     return type_error(input, "number required"); \
   } \
-  type value; \
+  /* frexp may leave the exponent unset for infinity and nan (e.g. on musl) */ \
+  type value = 0; \
   double d = name(jv_number_value(input), &value); \
   jv ret = JV_ARRAY(jv_number(d), jv_number(value)); \
   jv_free(input); \
