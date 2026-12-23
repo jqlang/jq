@@ -705,6 +705,30 @@ if ! grep -q "circular import" $d/out; then
     exit 1
 fi
 
+# Module errors should not be followed by an empty line
+cat > $d/expected <<EOF
+jq: error: module not found: nonexist
+jq: 1 compile error
+jq: error: Relative paths to modules may not traverse to parent directories (a/../b)
+jq: 1 compile error
+jq: error: circular import of cycle_self.jq
+jq: 1 compile error
+jq: error loading data file bad.json: Unfinished JSON term at EOF at line 1, column 1
+jq: 1 compile error
+EOF
+printf '{' > $d/bad.json
+: > $d/out
+for prog in 'import "nonexist" as x; .' 'import "a/../b" as x; .' \
+            'import "cycle_self" as s; .' 'import "bad" as $b; .'; do
+  if $VALGRIND $Q $JQ -L "$mods" -L "$d" -n "$prog" 2>> $d/out; then
+    echo "Module error expected for: $prog" 1>&2
+    exit 1
+  fi
+done
+sed -e 's|circular import of .*[/\\]|circular import of |' \
+    -e 's|data file .*[/\\]|data file |' $d/out > $d/out2
+cmp $d/out2 $d/expected
+
 ## Halt
 
 if ! $VALGRIND $Q $JQ -n halt; then
