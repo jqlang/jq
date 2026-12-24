@@ -1028,7 +1028,7 @@ block gen_cond(block cond, block iftrue, block iffalse) {
                               BLOCK(gen_op_simple(POP), iffalse)));
 }
 
-block gen_try(block exp, block handler) {
+static block gen_try_op(opcode op, block exp, block handler) {
   /*
    * Produce:
    *
@@ -1060,8 +1060,12 @@ block gen_try(block exp, block handler) {
     handler = BLOCK(gen_op_simple(DUP), gen_op_simple(POP));
 
   block jump = gen_op_target(JUMP, handler);
-  return BLOCK(gen_op_target(TRY_BEGIN, jump), exp, gen_op_simple(TRY_END),
+  return BLOCK(gen_op_target(op, jump), exp, gen_op_simple(TRY_END),
                jump, handler);
+}
+
+block gen_try(block exp, block handler) {
+  return gen_try_op(TRY_BEGIN, exp, handler);
 }
 
 block gen_label(const char *label, block exp) {
@@ -1077,10 +1081,13 @@ block gen_label(const char *label, block exp) {
                                    // Can't use gen_binop(), as that's firmly
                                    // stuck in parser.y as it refers to things
                                    // like EQ.
-                                   gen_try(exp,
-                                           gen_cond(cond,
-                                                    gen_op_simple(BACKTRACK),
-                                                    gen_call("error", gen_noop())))));
+                                   //
+                                   // LABEL_BEGIN is a TRY_BEGIN that also
+                                   // catches break, which TRY_BEGIN does not.
+                                   gen_try_op(LABEL_BEGIN, exp,
+                                              gen_cond(cond,
+                                                       gen_op_simple(BACKTRACK),
+                                                       gen_call("error", gen_noop())))));
 }
 
 block gen_cbinding(const struct cfunction* cfunctions, int ncfunctions, block code) {
