@@ -301,6 +301,10 @@ to_entries
 {"a": 1, "b": 2}
 [{"key":"a", "value":1}, {"key":"b", "value":2}]
 
+to_entries
+["a", "b", "c"]
+[{"key":0,"value":"a"}, {"key":1,"value":"b"}, {"key":2,"value":"c"}]
+
 from_entries
 [{"key":"a", "value":1}, {"key":"b", "value":2}]
 {"a": 1, "b": 2}
@@ -743,9 +747,25 @@ bsearch(4) as $ix | if $ix < 0 then .[-(1+$ix)] = 4 else . end
 "VGhpcyBpcyBhIG1lc3NhZ2U="
 "This is a message"
 
+gmtime
+0
+[1970,0,1,0,0,0,4,0]
+
+gmtime
+259200
+[1970,0,4,0,0,0,0,3]
+
 fromdate
 "2015-03-05T23:51:47Z"
 1425599507
+
+fromdateiso8601
+"2015-03-06T08:51:47.25+09:00"
+1425599507.25
+
+map(fromdateiso8601)
+["20150305T235147Z","2015-064T23:51:47Z","2015-W10-4T23:51:47Z"]
+[1425599507,1425599507,1425599507]
 
 strptime("%Y-%m-%dT%H:%M:%SZ")
 "2015-03-05T23:51:47Z"
@@ -880,6 +900,14 @@ def addvalue(f): f as $x | map(. + $x); addvalue(.[0])
 [[1,2],[10,20]]
 [[1,2,1,2], [10,20,1,2]]
 
+def f(a; b): [a, b]; f(.x; .y)
+{"x":1,"y":2}
+[1,2]
+
+def f(a): [a]; f(.x, .y)
+{"x":1,"y":2}
+[1,2]
+
 isempty(empty)
 null
 true
@@ -911,6 +939,14 @@ null
 [range(.)]|[first, last, nth(5)]
 10
 [0,9,5]
+
+[first, last, nth(5)]
+[]
+[null,null,null]
+
+[nth(-1), nth(2)]
+[10,20]
+[20,null]
 
 reduce .[] as $item (0; . + $item)
 [1,2,3,4,5]
@@ -970,6 +1006,14 @@ null
 [0,[1,{"a":1},{"b":2}]]
 true
 
+.foo |= . + 1
+{"foo": 41, "bar": "unchanged"}
+{"foo": 42, "bar": "unchanged"}
+
+.user.age |= . + 1
+{"user": {"name": "alice", "age": 30}, "active": true}
+{"user": {"name": "alice", "age": 31}, "active": true}
+
 (..|select(type=="boolean")) |= if . then 1 else 0 end
 [true,false,[5,true,[true,[false]],false]]
 [1,0,[5,1,[1,[0]],0]]
@@ -977,6 +1021,15 @@ true
 .foo += 1
 {"foo": 42}
 {"foo": 43}
+
+.a += .b
+{"a": 1, "b": 2}
+{"a": 3, "b": 2}
+
+.a += (1,2)
+{"a": 0}
+{"a": 1}
+{"a": 2}
 
 .a = .b
 {"a": {"b": 10}, "b": 20}

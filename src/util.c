@@ -99,6 +99,64 @@ jv expand_path(jv path) {
   return ret;
 }
 
+#ifdef WIN32
+/*
+ * The C library hands out the environment, through environ and getenv()
+ * alike, in the ANSI code page, so anything outside of it comes out mangled.
+ * Read the wide character environment instead and convert it to UTF-8, as
+ * wmain() does with the arguments.
+ */
+static char *utf16_to_utf8(const wchar_t *ws) {
+  int len = WideCharToMultiByte(CP_UTF8, 0, ws, -1, NULL, 0, NULL, NULL);
+  if (len <= 0)
+    return NULL;
+  char *s = jv_mem_alloc(len);
+  if (WideCharToMultiByte(CP_UTF8, 0, ws, -1, s, len, NULL, NULL) != len) {
+    jv_mem_free(s);
+    return NULL;
+  }
+  return s;
+}
+#else
+// FIXME Should autoconf check for this!
+extern char **environ;
+#endif
+
+static jv env_set(jv env, const char *var) {
+  const char *val = strchr(var, '=');
+  if (val != NULL && val - var < INT_MAX)
+    env = jv_object_set(env, jv_string_sized(var, val - var), jv_string(val + 1));
+  return env;
+}
+
+/* The environment as an object, for `env` and `$ENV` */
+jv get_env(void) {
+  jv env = jv_object();
+#ifdef WIN32
+  wchar_t *block = GetEnvironmentStringsW();
+  if (block == NULL)
+    return env;
+  for (const wchar_t *e = block; *e != L'\0'; e += wcslen(e) + 1) {
+    /* Skip the hidden per-drive working directories ("=C:=C:\foo"), which
+     * environ leaves out as well. */
+    if (*e == L'=')
+      continue;
+    char *var = utf16_to_utf8(e);
+    if (var == NULL)
+      continue;
+    env = env_set(env, var);
+    jv_mem_free(var);
+  }
+  FreeEnvironmentStringsW(block);
+#else
+  if (environ == NULL)
+    return env;
+  for (char **e = environ; *e != NULL; e++)
+    env = env_set(env, *e);
+#endif
+  return env;
+}
+
 jv get_home(void) {
   jv ret;
   char *home = getenv("HOME");
@@ -193,6 +251,10 @@ struct jq_util_input_state {
   size_t buf_valid_len;
   jv current_filename;
   size_t current_line;
+  int at_file_start;
+  // Set when the last read stopped short of a newline, i.e. the next value
+  // parsed out of the buffer sits on the line after current_line.
+  int mid_line;
 };
 
 static void fprinter(void *data, const char *fname) {
@@ -272,11 +334,21 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
         fclose(state->current_input);
       }
       state->current_input = NULL;
+      // JSON input only: a stream that ended without a newline leaves the last
+      // token unfinished, so the next one needs a boundary before its bytes
+      // reach the parser (two files holding `1` and `2` parsed as `12`).
+      if (state->parser != NULL && state->mid_line && state->curr_file < state->nfiles) {
+        state->buf[0] = '\n';
+        state->buf_valid_len = 1;
+        return 0;
+      }
     }
     const char *f = next_file(state);
     if (f != NULL) {
       jv_free(state->current_filename);
       state->current_line = 0;
+      state->at_file_start = 1;
+      state->mid_line = 0;
       if (!strcmp(f, "-")) {
         state->current_input = stdin;
         state->current_filename = jv_string("<stdin>");
@@ -309,8 +381,12 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
     } else {
       const char *p = memchr(state->buf, '\n', max_gets_len);
 
-      if (p != NULL)
+      if (p != NULL) {
         state->current_line++;
+        state->mid_line = 0;
+      } else {
+        state->mid_line = 1;
+      }
 
       if (p == NULL && feof(state->current_input)) {
         size_t i;
@@ -343,6 +419,14 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
         state->buf_valid_len = (p - state->buf) + 1;
       }
     }
+    if (state->at_file_start) {
+      // Strip UTF-8 BOM at the start of each file
+      if (state->buf_valid_len >= 3 && !memcmp(state->buf, "\xEF\xBB\xBF", 3)) {
+        state->buf_valid_len -= 3;
+        memmove(state->buf, state->buf + 3, state->buf_valid_len);
+      }
+      state->at_file_start = 0;
+    }
   }
   return state->curr_file == state->nfiles && !state->current_input;
 }
@@ -367,7 +451,7 @@ jv jq_util_input_get_position(jq_state *jq) {
   if (jv_get_kind(s->current_filename) != JV_KIND_STRING)
     return jv_string("<unknown>");
 
-  jv v = jv_string_fmt("%s:%lu", jv_string_value(s->current_filename), (unsigned long)s->current_line);
+  jv v = jv_string_fmt("%s:%lu", jv_string_value(s->current_filename), (unsigned long)(s->current_line + s->mid_line));
   return v;
 }
 
@@ -389,7 +473,7 @@ jv jq_util_input_get_current_line(jq_state* jq) {
   if (cb != jq_util_input_next_input_cb)
     return jv_invalid_with_msg(jv_string("Unknown input line number"));
   jq_util_input_state *s = (jq_util_input_state *)cb_data;
-  jv v = jv_number(s->current_line);
+  jv v = jv_number(s->current_line + s->mid_line);
   return v;
 }
 

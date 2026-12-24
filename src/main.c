@@ -5,7 +5,10 @@
 #ifdef HAVE_SETLOCALE
 #include <locale.h>
 #endif
+#include <limits.h>
+#include <math.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -41,6 +44,14 @@ extern void jv_tsd_dtoa_ctx_init();
 #include "src/config_opts.inc"
 
 int jq_testsuite(jv lib_dirs, int verbose, int argc, char* argv[]);
+
+/* Use write(2) directly because stdio is not async-signal-safe. */
+static void sigint_handler(int signo) {
+  static const char color_reset[] = "\033[0m";
+  (void)write(STDOUT_FILENO, color_reset, sizeof(color_reset) - 1);
+  signal(signo, SIG_DFL);
+  raise(signo);
+}
 
 /*
  * For a longer help message we could use a better option parsing
@@ -212,21 +223,37 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
     jv exit_code = jq_get_exit_code(jq);
     if (!jv_is_valid(exit_code))
       ret = JQ_OK;
-    else if (jv_get_kind(exit_code) == JV_KIND_NUMBER)
-      ret = jv_number_value(exit_code);
-    else
+    else if (jv_get_kind(exit_code) == JV_KIND_NUMBER) {
+      double code = jv_number_value(exit_code);
+      // Check the range before converting to int.
+      if (!isfinite(code) || code > (double)INT_MAX || code < (double)INT_MIN) {
+        ret = JQ_ERROR_UNKNOWN;
+      } else {
+        int status = (int)code;
+        // Keep the low 8 bits, like exit(3) does on POSIX systems.
+        ret = (unsigned int)status & 0xff;
+        // A nonzero status such as 256 must not look like success.
+        if (ret == 0 && status != 0)
+          ret = JQ_ERROR_UNKNOWN;
+      }
+    } else
       ret = JQ_ERROR_UNKNOWN;
     jv_free(exit_code);
     jv error_message = jq_get_error_message(jq);
-    if (jv_get_kind(error_message) == JV_KIND_STRING) {
-      // No prefix should be added to the output of `halt_error`.
-      priv_fwrite(jv_string_value(error_message), jv_string_length_bytes(jv_copy(error_message)),
-          stderr, dumpopts & JV_PRINT_ISATTY);
-    } else if (jv_get_kind(error_message) == JV_KIND_NULL) {
+    if (jv_get_kind(error_message) == JV_KIND_NULL) {
       // Halt with no output
     } else if (jv_is_valid(error_message)) {
-      error_message = jv_dump_string(error_message, 0);
-      fprintf(stderr, "%s\n", jv_string_value(error_message));
+      if (jv_get_kind(error_message) != JV_KIND_STRING) {
+        error_message = jv_dump_string(error_message, 0);
+        if (!jv_is_valid(error_message)) {
+          jv_free(error_message);
+          error_message = jv_string("<value too large>");
+        }
+      }
+      // No prefix or trailing newline should be added to the output of
+      // `halt_error`.
+      priv_fwrite(jv_string_value(error_message), jv_string_length_bytes(jv_copy(error_message)),
+          stderr, dumpopts & JV_PRINT_ISATTY);
     } // else no message on stderr; use --debug-trace to see a message
     fflush(stderr);
     jv_free(error_message);
@@ -240,7 +267,8 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
     } else {
       msg = jv_dump_string(msg, 0);
       fprintf(stderr, "jq: error (at %s) (not a string): %s\n",
-              jv_string_value(input_pos), jv_string_value(msg));
+              jv_string_value(input_pos), jv_is_valid(msg) ?
+              jv_string_value(msg) : "<value too large>");
     }
     ret = JQ_ERROR_UNKNOWN;
     jv_free(input_pos);
@@ -263,7 +291,8 @@ static void stderr_cb(void *data, jv input) {
         stderr, dumpopts & JV_PRINT_ISATTY);
   } else {
     input = jv_dump_string(input, 0);
-    fprintf(stderr, "%s", jv_string_value(input));
+    fprintf(stderr, "%s", jv_is_valid(input) ?
+            jv_string_value(input) : "<value too large>");
   }
   jv_free(input);
 }
@@ -424,6 +453,7 @@ int main(int argc, char* argv[]) {
           _setmode(fileno(stdin),  _O_BINARY);
           _setmode(fileno(stdout), _O_BINARY);
           _setmode(fileno(stderr), _O_BINARY);
+          _set_fmode(_O_BINARY);
 #endif
         } else if (isoption(&text, 0, "tab", is_short)) {
           dumpopts &= ~JV_PRINT_INDENT_FLAGS(7);
@@ -491,7 +521,9 @@ int main(int argc, char* argv[]) {
             jv data = jv_load_file(argv[i+2], raw);
             if (!jv_is_valid(data)) {
               data = jv_invalid_get_msg(data);
-              fprintf(stderr, "jq: Bad JSON in --%s %s %s: %s\n", which,
+              // The message from jv_load_file already says whether the file
+              // could not be read or what the parse error was.
+              fprintf(stderr, "jq: Failed to load --%s %s %s: %s\n", which,
                       argv[i+1], argv[i+2], jv_string_value(data));
               jv_free(data);
               ret = JQ_ERROR_SYSTEM;
@@ -539,7 +571,10 @@ int main(int argc, char* argv[]) {
 #ifdef USE_ISATTY
   if (isatty(STDOUT_FILENO)) {
 #ifndef WIN32
-    dumpopts |= JV_PRINT_ISATTY | JV_PRINT_COLOR;
+    dumpopts |= JV_PRINT_ISATTY;
+    char *term = getenv("TERM");
+    if (term != NULL && term[0] != '\0' && strcmp(term, "dumb"))
+      dumpopts |= JV_PRINT_COLOR;
 #else
   /* Verify we actually have the console, as the NUL device is also regarded as
      tty.  Windows can handle color if ANSICON (or ConEmu) is installed, or
@@ -564,6 +599,9 @@ int main(int argc, char* argv[]) {
   if (options & ASCII_OUTPUT) dumpopts |= JV_PRINT_ASCII;
   if (options & COLOR_OUTPUT) dumpopts |= JV_PRINT_COLOR;
   if (options & NO_COLOR_OUTPUT) dumpopts &= ~JV_PRINT_COLOR;
+
+  if ((dumpopts & JV_PRINT_COLOR) && signal(SIGINT, SIG_IGN) != SIG_IGN)
+    signal(SIGINT, sigint_handler);
 
   if (!jq_set_colors(getenv("JQ_COLORS")))
       fprintf(stderr, "Failed to set $JQ_COLORS\n");
@@ -679,9 +717,12 @@ int main(int argc, char* argv[]) {
     while (jq_util_input_errors(input_state) == 0 &&
            (jv_is_valid((value = jq_util_input_next_input(input_state))) || jv_invalid_has_msg(jv_copy(value)))) {
       if (jv_is_valid(value)) {
-        ret = process(jq, value, jq_flags, dumpopts, options);
-        if (ret <= 0 && ret != JQ_OK_NO_OUTPUT)
-          last_result = (ret != JQ_OK_NULL_KIND);
+        int status = process(jq, value, jq_flags, dumpopts, options);
+        if (status <= 0 && status != JQ_OK_NO_OUTPUT)
+          last_result = (status != JQ_OK_NULL_KIND);
+        // Keep an earlier error unless the program halted explicitly.
+        if (ret <= 0 || jq_halted(jq))
+          ret = status;
         if (jq_halted(jq))
           break;
         continue;

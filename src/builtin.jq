@@ -51,7 +51,7 @@ def index($i):   indices($i) | .[0];       # TODO: optimize
 def rindex($i):  indices($i) | .[-1:][0];  # TODO: optimize
 def paths: path(recurse)|select(length > 0);
 def paths(node_filter): path(recurse|select(node_filter))|select(length > 0);
-def isfinite: type == "number" and (isinfinite | not);
+def isfinite: type == "number" and (isinfinite | not) and (isnan | not);
 def arrays: select(type == "array");
 def objects: select(type == "object");
 def iterables: select(type|. == "array" or . == "object");
@@ -63,19 +63,10 @@ def strings: select(type == "string");
 def nulls: select(. == null);
 def values: select(. != null);
 def scalars: select(type|. != "array" and . != "object");
-# Keep the accumulator the only reference on the left of + so the string is
-# appended in place; a nested + or a // inside the reduce copies it every step.
-def join($x): reduce .[] as $i (null;
-            (if .==null then "" else .+$x end) |
-            . + ($i | if type=="boolean" or type=="number" then tostring end)
-        ) // "";
+def join($x): if type == "array" then . else [.[]] end | _join_array($x);
 def _flatten($x): reduce .[] as $i ([]; if $i | type == "array" and $x != 0 then . + ($i | _flatten($x-1)) else . + [$i] end);
 def flatten($x): if $x < 0 then error("flatten depth must not be negative") else _flatten($x) end;
 def flatten: _flatten(-1);
-def range($x;$y): range($x;$y;1);
-def range($x): range(0;$x);
-def fromdateiso8601: strptime("%Y-%m-%dT%H:%M:%SZ")|mktime;
-def todateiso8601: strftime("%Y-%m-%dT%H:%M:%SZ");
 def fromdate: fromdateiso8601;
 def todate: todateiso8601;
 def ltrimstr($left): if startswith($left) then .[$left | length:] end;
@@ -91,7 +82,7 @@ def test($val): ($val|type) as $vt | if $vt == "string" then test($val; null)
    elif $vt == "array" and ($val | length) > 1 then test($val[0]; $val[1])
    elif $vt == "array" and ($val | length) > 0 then test($val[0]; null)
    else error( $vt + " not a string or array") end;
-def capture(re; mods): match(re; mods) | reduce ( .captures | .[] | select(.name != null) | { (.name) : .string } ) as $pair ({}; . + $pair);
+def capture(re; mods): match(re; mods) | reduce ( .captures | .[] | select(.name != null) ) as {$name, $string} ({}; . + {($name): ($string // .[$name])});
 def capture($val): ($val|type) as $vt | if $vt == "string" then capture($val; null)
    elif $vt == "array" and ($val | length) > 1 then capture($val[0]; $val[1])
    elif $vt == "array" and ($val | length) > 0 then capture($val[0]; null)
@@ -121,8 +112,8 @@ def sub($re; s; $flags):
         ({result: [], previous: 0};
             $in[ .previous: ($edit | .offset) ] as $gap
             # create the "capture" objects (one per item in s)
-            | [reduce ( $edit | .captures | .[] | select(.name != null) | { (.name) : .string } ) as $pair
-                 ({}; . + $pair) | s ] as $inserts
+            | [reduce ( $edit | .captures | .[] | select(.name != null) ) as {$name, $string}
+                 ({}; . + {($name): ($string // .[$name])}) | s ] as $inserts
             | reduce range(0; $inserts|length) as $ix (.; .result[$ix] += $gap + $inserts[$ix])
             | .previous = ($edit | .offset + .length ) )
           | .result[] + $in[.previous:] )
@@ -185,12 +176,6 @@ def repeat(exp):
          exp, _repeat;
      _repeat;
 def inputs: try repeat(input) catch if .=="break" then empty else error end;
-# like ruby's downcase - only characters A to Z are affected
-def ascii_downcase:
-  explode | map( if 65 <= . and . <= 90 then . + 32  else . end) | implode;
-# like ruby's upcase - only characters a to z are affected
-def ascii_upcase:
-  explode | map( if 97 <= . and . <= 122 then . - 32  else . end) | implode;
 
 # Streaming utilities
 def truncate_stream(stream):

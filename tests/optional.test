@@ -1,10 +1,5 @@
 # See tests/jq.test and the jq manual for more information.
 
-# Regression test for #3276 (fails on mingw/WIN32)
-fromdate
-"2038-01-19T03:14:08Z"
-2147483648
-
 # %e is not available on mingw/WIN32
 strftime("%A, %B %e, %Y")
 1435677542.822351
@@ -18,3 +13,13 @@ gmtime
 map(gmtime) | . == sort
 [-1.5,-1,-0.5,0,0.5,1,1.5]
 true
+
+# todate output can be read back by fromdate for years outside 1000 to 9999
+[-62135596800,-30641760000,253402300800,316995119507,-62167219200,-62198755200 | todate | [., fromdate]]
+null
+[["0001-01-01T00:00:00Z",-62135596800],["0999-01-01T00:00:00Z",-30641760000],["+010000-01-01T00:00:00Z",253402300800],["+012015-03-05T23:51:47Z",316995119507],["0000-01-01T00:00:00Z",-62167219200],["-000001-01-01T00:00:00Z",-62198755200]]
+
+# C leaves the exponent for infinity and nan unspecified
+[1000, infinite, -infinite, nan | frexp] | map(.[1])
+null
+[10,0,0,0]

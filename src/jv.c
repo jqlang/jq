@@ -208,7 +208,6 @@ enum {
 // the decimal precision of binary double
 #define DEC_NUMBER_DOUBLE_PRECISION   (17)
 #define DEC_NUMBER_STRING_GUARD       (14)
-#define DEC_NUMBER_DOUBLE_EXTRA_UNITS ((DEC_NUMBER_DOUBLE_PRECISION - DECNUMDIGITS + DECDPUN - 1)/DECDPUN)
 
 #include "jv_thread.h"
 #ifdef WIN32
@@ -449,6 +448,8 @@ pthread_setspecific(pthread_key_t key, void *value)
         } else {
             new_num = (values.values_num + values.values_num / 2);
         }
+        if (new_num > SIZE_MAX / sizeof(void *))
+            return ENOMEM;
         new_values = realloc(values.values, sizeof(void *) * new_num);
         if (new_values == NULL)
             return ENOMEM;
@@ -513,9 +514,11 @@ static decContext* tsd_dec_ctx_get(pthread_key_t *key) {
     if (key == &dec_ctx_key)
     {
       decContextDefault(ctx, DEC_INIT_BASE);
-      // make sure (Int)D2U(rhs->exponent-lhs->exponent) does not overflow
+      // make sure (Int)D2U(rhs->exponent-lhs->exponent) does not overflow.
+      // D2U(d) computes (d)+DECDPUN-1, which C evaluates as (d+DECDPUN)-1,
+      // so it is the intermediate that has to stay below INT32_MAX.
       ctx->digits = MIN(DEC_MAX_DIGITS,
-          INT32_MAX - (DECDPUN - 1) - (ctx->emax - ctx->emin - 1));
+          INT32_MAX - DECDPUN - (ctx->emax - ctx->emin - 1));
       ctx->traps = 0; /*no errors*/
     }
     if (pthread_setspecific(*key, ctx) != 0) {
@@ -532,11 +535,6 @@ typedef struct {
   char * literal_data;
   decNumber num_decimal; // must be the last field in the structure for memory management
 } jvp_literal_number;
-
-typedef struct {
-  decNumber number;
-  decNumberUnit units[DEC_NUMBER_DOUBLE_EXTRA_UNITS];
-} decNumberDoublePrecision;
 
 
 static inline int jvp_number_is_literal(jv n) {
@@ -599,24 +597,20 @@ static jv jvp_literal_number_new(const char * literal) {
 
 static double jvp_literal_number_to_double(jv j) {
   assert(JVP_HAS_FLAGS(j, JVP_FLAGS_NUMBER_LITERAL));
-  decContext dblCtx;
-
-  // init as decimal64 but change digits to allow conversion to binary64 (double)
-  decContextDefault(&dblCtx, DEC_INIT_DECIMAL64);
-  dblCtx.digits = DEC_NUMBER_DOUBLE_PRECISION;
-
   decNumber *p_dec_number = jvp_dec_number_ptr(j);
-  decNumberDoublePrecision dec_double;
-  char literal[DEC_NUMBER_DOUBLE_PRECISION + DEC_NUMBER_STRING_GUARD + 1];
+  char buf[DEC_NUMBER_DOUBLE_PRECISION + DEC_NUMBER_STRING_GUARD + 1];
+  size_t len = (size_t)p_dec_number->digits + DEC_NUMBER_STRING_GUARD + 1;
+  char *literal = len <= sizeof(buf) ? buf : jv_mem_alloc(len);
 
-  // reduce the number to the shortest possible form
-  // that fits into the 64 bit floating point representation
-  decNumberReduce(&dec_double.number, p_dec_number, &dblCtx);
-
-  decNumberToString(&dec_double.number, literal);
+  // Pass every digit to strtod: rounding to 17 significant digits first
+  // can land on a halfway point between two doubles and round the wrong way.
+  decNumberToString(p_dec_number, literal);
 
   char *end;
-  return jvp_strtod(tsd_dtoa_context_get(), literal, &end);
+  double d = jvp_strtod(tsd_dtoa_context_get(), literal, &end);
+  if (literal != buf)
+    jv_mem_free(literal);
+  return d;
 }
 
 static const char* jvp_literal_number_literal(jv n) {
@@ -758,7 +752,7 @@ jv jv_number_negate(jv n) {
   if (JVP_HAS_FLAGS(n, JVP_FLAGS_NUMBER_LITERAL)) {
     jvp_literal_number* m = jvp_literal_number_alloc(jvp_dec_number_ptr(n)->digits);
 
-    decNumberMinus(&m->num_decimal, jvp_dec_number_ptr(n), DEC_CONTEXT());
+    decNumberCopyNegate(&m->num_decimal, jvp_dec_number_ptr(n));
     jv r = {JVP_FLAGS_NUMBER_LITERAL, 0, 0, 0, {&m->refcnt}};
     return r;
   }
@@ -870,7 +864,10 @@ static jv* jvp_array_write(jv* a, int i) {
   int pos = i + jvp_array_offset(*a);
   if (pos < array->alloc_length && jvp_refcnt_unshared(a->u.ptr)) {
     // use existing array space
-    for (int j = array->length; j <= pos; j++) {
+    int logical_end = jvp_array_offset(*a) + jvp_array_length(*a);
+    for (int j = logical_end; j <= pos; j++) {
+      if (j < array->length)
+        jv_free(array->elements[j]);
       array->elements[j] = JV_NULL;
     }
     array->length = imax(pos + 1, array->length);
@@ -1066,9 +1063,10 @@ jv jv_array_indexes(jv a, jv b) {
         jv_free(b);
         return jv_invalid_with_msg(jv_string("Equality check too deep"));
       }
-      if (!equal)
+      if (!equal) {
         idx = -1;
-      else if (bi == 0 && idx == -1)
+        break;
+      } else if (bi == 0 && idx == -1)
         idx = ai;
     }
     if (idx > -1)
@@ -1850,7 +1848,6 @@ static int jvp_object_contains(jv a, jv b, int depth) {
 /*
  * Objects (public interface)
  */
-#define DEFAULT_OBJECT_SIZE 8
 jv jv_object(void) {
   return jvp_object_new(8);
 }
@@ -2017,6 +2014,8 @@ jv jv_copy(jv j) {
  * deeply nested values.
  */
 void jv_free(jv j) {
+  if (!JVP_IS_ALLOCATED(j))
+    return;
   jv* pending = NULL;
   size_t len = 0, cap = 0;
   while (1) {
@@ -2026,7 +2025,7 @@ void jv_free(jv j) {
           jvp_array* arr = jvp_array_ptr(j);
           if (len + arr->length > cap) {
             cap = (len + arr->length) * 2;
-            pending = jv_mem_realloc(pending, cap * sizeof(jv));
+            pending = jv_mem_reallocarray(pending, cap, sizeof(jv));
           }
           for (int i = 0; i < arr->length; i++)
             pending[len++] = arr->elements[i];
@@ -2038,7 +2037,7 @@ void jv_free(jv j) {
           int sz = jvp_object_size(j);
           if (len + sz > cap) {
             cap = (len + sz) * 2;
-            pending = jv_mem_realloc(pending, cap * sizeof(jv));
+            pending = jv_mem_reallocarray(pending, cap, sizeof(jv));
           }
           for (int i = 0; i < sz; i++) {
             struct object_slot* slot = jvp_object_get_slot(j, i);
@@ -2054,7 +2053,7 @@ void jv_free(jv j) {
         if (JVP_HAS_FLAGS(j, JVP_FLAGS_INVALID_MSG) && jvp_refcnt_dec(j.u.ptr)) {
           if (len + 1 > cap) {
             cap = (len + 1) * 2;
-            pending = jv_mem_realloc(pending, cap * sizeof(jv));
+            pending = jv_mem_reallocarray(pending, cap, sizeof(jv));
           }
           pending[len++] = ((jvp_invalid*)j.u.ptr)->errmsg;
           jv_mem_free(j.u.ptr);
@@ -2070,7 +2069,8 @@ void jv_free(jv j) {
     if (len == 0) break;
     j = pending[--len];
   }
-  jv_mem_free(pending);
+  if (pending)
+    jv_mem_free(pending);
 }
 
 int jv_get_refcnt(jv j) {

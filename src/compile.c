@@ -272,10 +272,6 @@ int block_has_only_binders_and_imports(block binders, int bindflags) {
   return 1;
 }
 
-static int inst_is_binder(inst *i, int bindflags) {
-  return !((opcode_describe(i->op)->flags & bindflags) != bindflags && i->op != MODULEMETA);
-}
-
 int block_has_only_binders(block binders, int bindflags) {
   bindflags |= OP_HAS_BINDING;
   bindflags &= ~OP_BIND_WILDCARD;
@@ -557,9 +553,12 @@ block gen_function(const char* name, block formals, block body) {
     i->nformals = 0;
     if (i->op == CLOSURE_PARAM_REGULAR) {
       i->op = CLOSURE_PARAM;
-      body = gen_var_binding(gen_call(i->symbol, gen_noop()), i->symbol, body);
+      block call = gen_call(i->symbol, gen_noop());
+      block_bind_subblock(inst_block(i), call, OP_IS_CALL_PSEUDO | OP_HAS_BINDING, 0);
+      body = gen_var_binding(call, i->symbol, body);
+    } else {
+      block_bind_subblock(inst_block(i), body, OP_IS_CALL_PSEUDO | OP_HAS_BINDING, 0);
     }
-    block_bind_subblock(inst_block(i), body, OP_IS_CALL_PSEUDO | OP_HAS_BINDING, 0);
   }
   i->subfn = body;
   i->symbol = strdup(name);
@@ -832,7 +831,13 @@ static block bind_alternation_matchers(block matchers, block body) {
 
 block gen_reduce(block source, block matcher, block init, block body) {
   block res_var = gen_op_var_fresh(STOREV, "reduce");
-  block loop = BLOCK(source,
+  // Keep the input in a variable rather than in a stack slot saved by the
+  // FORK, so that it is not referenced while `body` updates the accumulator,
+  // and leave the slot below `init` intact for `init` to backtrack (#3227).
+  block input_var = gen_op_var_fresh(STOREV, "reduce_input");
+  block loop = BLOCK(gen_op_bound(LOADVN, input_var),
+                     gen_op_simple(DUP),
+                     source,
                      bind_alternation_matchers(matcher,
                                   BLOCK(gen_op_bound(LOADVN, res_var),
                                         body,
@@ -842,9 +847,9 @@ block gen_reduce(block source, block matcher, block init, block body) {
                init,
                res_var,
                gen_op_simple(DUP),
+               input_var,
                gen_op_target(FORK, loop),
                loop,
-               gen_op_simple(POP),
                gen_op_bound(LOADVN, res_var));
 }
 
@@ -908,12 +913,6 @@ int block_has_main(block top) {
     if (c->op == TOP)
       return 1;
   }
-  return 0;
-}
-
-int block_is_funcdef(block b) {
-  if (b.first != NULL && b.first->op == CLOSURE_CREATE)
-    return 1;
   return 0;
 }
 
@@ -999,7 +998,21 @@ block gen_destructure(block var, block matchers, block body) {
     top = BLOCK(top, gen_op_simple(DUP));
   }
 
-  return BLOCK(top, gen_subexp(var), gen_op_simple(POP), bind_alternation_matchers(matchers, body));
+  // A plain variable binding only stores the value, so it cannot affect
+  // the path being tracked; skip the subexpression scope in that case.
+  if (block_is_single(matchers) && matchers.first->op == STOREV)
+    return BLOCK(top, gen_subexp(var), gen_op_simple(POP), bind_matcher(matchers, body));
+
+  // Destructuring indexes into the value; do it in a subexpression so that
+  // it does not contribute to the path being tracked.
+  return BLOCK(top,
+               gen_op_simple(SUBEXP_BEGIN),
+               gen_subexp(var),
+               gen_op_simple(POP),
+               bind_alternation_matchers(matchers,
+                                         BLOCK(gen_op_simple(SUBEXP_END),
+                                               gen_op_simple(POP),
+                                               body)));
 }
 
 // Like gen_var_binding(), but bind `break`'s wildcard unbound variable
@@ -1102,27 +1115,12 @@ static int count_cfunctions(block b) {
   return n;
 }
 
-#ifndef WIN32
-extern char **environ;
-#endif
-
 static jv
 make_env(jv env)
 {
   if (jv_is_valid(env))
     return jv_copy(env);
-  jv r = jv_object();
-  if (environ == NULL)
-    return r;
-  for (size_t i = 0; environ[i] != NULL; i++) {
-    const char *eq;
-
-    if ((eq = strchr(environ[i], '=')) == NULL)
-      r = jv_object_delete(r, jv_string(environ[i]));
-    else
-      r = jv_object_set(r, jv_string_sized(environ[i], eq - environ[i]), jv_string(eq + 1));
-  }
-  return jv_copy(r);
+  return jv_copy(get_env());
 }
 
 // Expands call instructions into a calling sequence
@@ -1306,12 +1304,18 @@ static int compile(struct bytecode* bc, block b, struct locfile* lf, jv args, jv
     bc->nsubfunctions = 0;
     bc->subfunctions = 0;
   }
+  if (errors) {
+    bc->code = 0;
+    bc->constants = jv_invalid();
+    block_free(b);
+    return errors;
+  }
   uint16_t* code = jv_mem_calloc(bc->codelen, sizeof(uint16_t));
   bc->code = code;
   pos = 0;
   jv constant_pool = jv_array();
   int maxvar = -1;
-  if (!errors) for (inst* curr = b.first; curr; curr = curr->next) {
+  for (inst* curr = b.first; curr; curr = curr->next) {
     const struct opcode_description* op = opcode_describe(curr->op);
     if (op->length == 0)
       continue;

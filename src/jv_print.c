@@ -91,7 +91,8 @@ int jq_set_colors(const char *code_str) {
 
 static void put_buf(const char *s, int len, FILE *fout, jv *strout, int is_tty) {
   if (strout) {
-    *strout = jv_string_append_buf(*strout, s, len);
+    if (jv_is_valid(*strout))
+      *strout = jv_string_append_buf(*strout, s, len);
   } else {
     if (len == -1)
       len = strlen(s);
@@ -108,13 +109,21 @@ static void put_str(const char* s, FILE* fout, jv* strout, int T) {
 }
 
 static void put_indent(int n, int flags, FILE* fout, jv* strout, int T) {
+  static const char tabs[] = "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t";
+  static const char spaces[] = "                                ";
+  const char *fill = spaces;
+  int fill_len = sizeof(spaces) - 1;
   if (flags & JV_PRINT_TAB) {
-    while (n--)
-      put_char('\t', fout, strout, T);
+    fill = tabs;
+    fill_len = sizeof(tabs) - 1;
   } else {
     n *= ((flags & (JV_PRINT_SPACE0 | JV_PRINT_SPACE1 | JV_PRINT_SPACE2)) >> 8);
-    while (n--)
-      put_char(' ', fout, strout, T);
+  }
+  // Write the indentation in chunks rather than one character at a time.
+  while (n > 0) {
+    int len = n < fill_len ? n : fill_len;
+    put_buf(fill, len, fout, strout, T);
+    n -= len;
   }
 }
 
@@ -126,7 +135,18 @@ static void jvp_dump_string(jv str, int ascii_only, FILE* F, jv* S, int T) {
   int c = 0;
   char buf[32];
   put_char('"', F, S, T);
-  while ((i = jvp_utf8_next((cstart = i), end, &c))) {
+  while (i < end) {
+    // Write each run of bytes that need no escaping with a single call.
+    for (cstart = i; cstart < end; cstart++) {
+      unsigned char b = *cstart;
+      if (b < 0x20 || b == '"' || b == '\\' || b == 0x7F || (ascii_only && b >= 0x80))
+        break;
+    }
+    if (cstart > i)
+      put_buf(i, cstart - i, F, S, T);
+    if (cstart == end)
+      break;
+    i = jvp_utf8_next(cstart, end, &c);
     assert(c != -1);
     int unicode_escape = 0;
     if (0x20 <= c && c <= 0x7E) {
@@ -392,6 +412,14 @@ char *jv_dump_string_trunc(jv x, char *outbuf, size_t bufsize) {
     x = jv_string_slice(x, 0, bufsize);
   }
   x = jv_dump_string(x, 0);
+  /* Only strings are pre-truncated above, so dumping a large array or
+     object can exceed the string length bound and come back invalid. */
+  if (!jv_is_valid(x)) {
+    jv_free(x);
+    strncpy(outbuf, "<value too large>", bufsize);
+    outbuf[bufsize - 1] = 0;
+    return outbuf;
+  }
   const char *str = jv_string_value(x);
   const size_t len = strlen(str);
   if (len > bufsize - 1 && bufsize >= 8) {

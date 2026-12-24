@@ -12,3 +12,6 @@ markdown = "*"
 lxml = "*"
 jsonschema = "*"
 importlib_resources = "*"
+
+[requires]
+python_version = "3.14"

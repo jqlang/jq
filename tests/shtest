@@ -5,10 +5,12 @@
 msys=false
 mingw=false
 sunos=false
+netbsd=false
 case "$(uname -s)" in
 MSYS*)  msys=true;;
 MINGW*) mingw=true;;
 SunOS*) sunos=true;;
+NetBSD*) netbsd=true;;
 esac
 
 JQ_NO_B=$JQ
@@ -58,6 +60,9 @@ for mode in '' '-R'; do
 done
 $VALGRIND $Q $JQ -Rse --arg last "$d/second" \
   '[., input_filename, input_line_number] == ["1\n2\n", $last, 1]' $d/first $d/second
+printf 'A\r\nB\r\n' > $d/input
+$VALGRIND $Q $JQ -Rse '. == "A\r\nB\r\n"' $d/input
+$VALGRIND $Q $JQ -Rse '. == "A\r\nB\r\n"' < $d/input
 
 ## Test constant folding
 nref=$($VALGRIND $Q $JQ -n --debug-dump-disasm '"foo"' | wc -l)
@@ -68,6 +73,98 @@ for exp in '1+1' '1-1' '2*3' '9/3' '9%3' '9==3' '9!=3' \
     echo "Constant expression folding didn't work: $exp"
     exit 1
   fi
+done
+
+## Test UTF-8 BOM is stripped at the start of each input file
+printf '\357\273\277[{"foo": 1}\n,{"foo": 2}\n]\n' > $d/bom1.json
+printf '\357\273\277[{"foo": 3}\n,{"foo": 4}\n]\n' > $d/bom2.json
+$VALGRIND $Q $JQ -e '.[0].foo == 1' $d/bom1.json
+$VALGRIND $Q $JQ -se '. == [[{"foo":1},{"foo":2}],[{"foo":3},{"foo":4}]]' $d/bom1.json $d/bom2.json
+$VALGRIND $Q $JQ -ne '[inputs] == [[{"foo":1},{"foo":2}],[{"foo":3},{"foo":4}]]' $d/bom1.json $d/bom2.json
+$VALGRIND $Q $JQ -ne '[inputs] == [[{"foo":1},{"foo":2}],[{"foo":3},{"foo":4}]]' $d/bom1.json - < $d/bom2.json
+$VALGRIND $Q $JQ -Rne '[inputs] == ["[{\"foo\": 1}", ",{\"foo\": 2}", "]", "[{\"foo\": 3}", ",{\"foo\": 4}", "]"]' $d/bom1.json $d/bom2.json
+$VALGRIND $Q $JQ -ne --slurpfile x $d/bom1.json '$x == [[{"foo":1},{"foo":2}]]'
+$VALGRIND $Q $JQ -ne --rawfile x $d/bom1.json '$x == "[{\"foo\": 1}\n,{\"foo\": 2}\n]\n"'
+
+## Test non-ASCII environment variables (Windows has them in UTF-16)
+JQ_ENV_TEST=$(printf '\303\251\346\227\245') \
+  $VALGRIND $Q $JQ -ne '$ENV.JQ_ENV_TEST == "é日" and env.JQ_ENV_TEST == "é日"'
+
+## Test that a file without a trailing newline is not fused with the next one (#3758)
+printf '1' > $d/noeol1.json
+printf '2' > $d/noeol2.json
+$VALGRIND $Q $JQ -ne '[inputs] == [1,2]' $d/noeol1.json $d/noeol2.json
+$VALGRIND $Q $JQ -ce -s '. == [1,2]' $d/noeol1.json $d/noeol2.json
+printf '1e' > $d/noeol3.json
+$VALGRIND $Q $JQ -ne '[inputs]' $d/noeol3.json $d/noeol2.json && exit 1
+
+## Test that a buffer-sized last chunk is not fused with the next file (#3758)
+printf '%4090s1' '' > $d/noeol4.json
+$VALGRIND $Q $JQ -ne '[inputs] == [1,2]' $d/noeol4.json $d/noeol2.json
+
+## Test that a file read from stdin is not fused with the next one (#3758)
+printf '1' | $VALGRIND $Q $JQ -ne '[inputs] == [1,2]' - $d/noeol2.json
+
+## Test that --run-tests reports failures (#2765)
+cat > $d/passing.test <<'EOF'
+.
+1
+1
+EOF
+cat > $d/passing.expected <<'EOF'
+Test #1: '.' at line number 1
+1 of 1 tests passed (0 malformed, 0 skipped)
+EOF
+$VALGRIND $Q $JQ --run-tests $d/passing.test > $d/out 2>&1
+head -n 2 $d/out | cmp $d/passing.expected -
+
+cat > $d/erroneous-result.test <<'EOF'
+.
+1
+2
+EOF
+cat > $d/erroneous-result.expected <<'EOF'
+Test #1: '.' at line number 1
+*** Expected 2, but got 1 for test at line number 3: .
+0 of 1 tests passed (0 malformed, 0 skipped)
+EOF
+
+cat > $d/insufficient-results.test <<'EOF'
+empty
+null
+{"expected":true}
+EOF
+cat > $d/insufficient-results.expected <<'EOF'
+Test #1: 'empty' at line number 1
+*** Insufficient results for test at line number 3: empty
+0 of 1 tests passed (0 malformed, 0 skipped)
+EOF
+
+cat > $d/superfluous-result.test <<'EOF'
+., .
+1
+1
+EOF
+cat > $d/superfluous-result.expected <<'EOF'
+Test #1: '., .' at line number 1
+*** Superfluous result: 1 for test at line number 3, ., .
+0 of 1 tests passed (1 malformed, 0 skipped)
+EOF
+
+for test in erroneous-result insufficient-results superfluous-result; do
+  ret=0
+  # Keep memory errors distinct from the expected test failure status.
+  if [ -n "$VALGRIND" ]; then
+    $VALGRIND $Q --error-exitcode=99 $JQ --run-tests $d/$test.test > $d/out 2>&1 || ret=$?
+  else
+    $JQ --run-tests $d/$test.test > $d/out 2>&1 || ret=$?
+  fi
+  if [ "$ret" -ne 1 ]; then
+    cat $d/out
+    echo "Expected --run-tests to report $test with status 1, got $ret" >&2
+    exit 1
+  fi
+  cmp $d/out $d/$test.expected
 done
 
 ## Test JSON sequence support
@@ -85,6 +182,45 @@ jq: ignoring parse error: Truncated value at line 2, column 25
 jq: ignoring parse error: Truncated value at line 3, column 1
 EOF
 printf '1\0362 3\n[0,1\036[4,5]true"ab"{"c":4\036{}{"d":5,"e":6"false\n\036null'|$VALGRIND $Q $JQ -ces --seq '. == [2,3,[4,5],true,"ab",{},null]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+# An RS after whitespace in an array or object, or inside a string, also
+# truncates the text (#1775)
+cat > $d/expected <<EOF
+jq: ignoring parse error: Truncated value at line 1, column 9
+jq: ignoring parse error: Truncated value at line 1, column 16
+jq: ignoring parse error: Truncated value at line 1, column 18
+jq: ignoring parse error: Truncated value at line 1, column 22
+EOF
+printf '\0361 \036[1, \036{"a": \036"\036"12\036"ok"\n' | $VALGRIND $Q $JQ -ces --seq '. == [1,"ok"]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+cat > $d/expected <<EOF
+jq: ignoring parse error: Truncated value at line 1, column 3
+jq: ignoring parse error: Truncated value at line 1, column 7
+jq: ignoring parse error: Truncated value at line 1, column 11
+jq: ignoring parse error: Truncated value at line 1, column 15
+EOF
+printf '\036"\036"12\036"ab\036"a\\\036"ok"\n' | $VALGRIND $Q $JQ -ces --seq --stream '. == [[[],"ok"]]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+# A syntax error skips the rest of the text, up to the next RS
+cat > $d/expected <<EOF
+jq: ignoring parse error: Invalid numeric literal at line 1, column 8 (need RS to resync)
+jq: ignoring parse error: Unmatched '}' at line 2, column 5 (need RS to resync)
+EOF
+printf '\036{"a":x,"b":7}\n\036[1,}2\n\0363\n' | $VALGRIND $Q $JQ -ces --seq '. == [3]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+# The skipped rest of a broken last text is not reported again at EOF
+cat > $d/expected <<EOF
+jq: ignoring parse error: Invalid numeric literal at line 2, column 8 (need RS to resync)
+EOF
+printf '\0361\n\036{"a":x}\n' | $VALGRIND $Q $JQ -ces --seq '. == [1]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
+printf '\036["Invalid numeric literal at line 1, column 8 (need RS to resync)",["a"]]\n' > $d/expected
+printf '\036{"a":x}\n' | $VALGRIND $Q $JQ -c --seq --stream-errors . > $d/out 2>&1
 cmp $d/out $d/expected
 
 # Note that here jq sees no inputs at all but it still succeeds because
@@ -218,6 +354,71 @@ else
   cmp $d/out $d/expected
 fi
 
+# An error on an earlier input must not be hidden by a later successful one (#3745)
+echo 0.5 > $d/expected
+if printf '0\n2\n' | $VALGRIND $Q $JQ '1 / .' > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an earlier input raised an error" 1>&2
+  exit 1
+elif [ $? -ne 5 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
+printf 'ok\0' > $d/expected
+if printf '"a\\u0000b"\n"ok"\n' | $VALGRIND $Q $JQ --raw-output0 '.' > $d/out 2>/dev/null; then
+  echo "Should exit non-zero on NUL with --raw-output0 followed by a valid input" 1>&2
+  exit 1
+elif [ $? -ne 5 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
+
+# With -e, the status of a later input must not replace an earlier error (#3745)
+if printf '0\nnull\n' | $VALGRIND $Q $JQ -e 'if . == 0 then error("e") else . end' > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an earlier input raised an error and a later input outputs null" 1>&2
+  exit 1
+elif [ $? -ne 5 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+echo null > $d/expected
+cmp $d/out $d/expected
+if printf '0\n1\n' | $VALGRIND $Q $JQ -e 'if . == 0 then error("e") elif . == 1 then empty else . end' > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an earlier input raised an error and no later input outputs" 1>&2
+  exit 1
+elif [ $? -ne 5 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out /dev/null
+if printf '0\n2\n' | $VALGRIND $Q $JQ -e 'if . == 0 then error("e") else . end' > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an earlier input raised an error and a later input succeeds" 1>&2
+  exit 1
+elif [ $? -ne 5 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+echo 2 > $d/expected
+cmp $d/out $d/expected
+
+# A later halt/halt_error is an explicit status and still wins over an earlier error (#3745)
+if ! printf '0\nnull\n' | $VALGRIND $Q $JQ -e 'if . == 0 then error("e") else halt end' > $d/out 2>/dev/null; then
+  echo "jq halt after an earlier error should exit zero" 1>&2
+  exit 1
+fi
+for code in 7 0; do
+  if printf '0\nnull\n' | $VALGRIND $Q $JQ -e "if . == 0 then error(\"e\") else halt_error($code) end" > $d/out 2>/dev/null; then
+    ret=0
+  else
+    ret=$?
+  fi
+  if [ "$ret" -ne "$code" ]; then
+    echo "halt_error($code) after an earlier error exited $ret" 1>&2
+    exit 1
+  fi
+done
+
 # Regression tests for #3194
 echo 42 > $d/expected
 $JQ -nn 42 > $d/out 2>&1
@@ -342,6 +543,19 @@ cat > $d/expected <<'EOF'
 EOF
 cmp $d/out $d/expected
 
+# --slurpfile must finalize the parser when EOF follows a full read buffer.
+for size in 4095 4096 4097 8192; do
+  for value in 1 true false null; do
+    printf '%*s%s' "$((size - ${#value}))" '' "$value" > $d/boundary.json
+    $VALGRIND $Q $JQ -ne --slurpfile x $d/boundary.json --argjson expected "$value" '$x == [$expected]'
+  done
+  for value in '[' '{"x":' '"abc' '1e'; do
+    printf '%*s%s' "$((size - ${#value}))" '' "$value" > $d/boundary.json
+    $VALGRIND $Q $JQ -n --slurpfile x $d/boundary.json '$x' > $d/out 2> $d/err && ret=0 || ret=$?
+    [ "$ret" -eq 2 ]
+  done
+done
+
 # --args, --jsonargs, $ARGS.positional
 $VALGRIND $JQ -n -c --args '$ARGS.positional' foo bar baz > $d/out
 printf '["foo","bar","baz"]\n' > $d/expected
@@ -368,6 +582,62 @@ if [ "$EC" -ne 2 ]; then
     echo "--jsonargs exited with wrong exit code, expected 2 got $EC" 1>&2
     exit 1
 fi
+
+## Regression tests for issues #2242 and #2244 input_line_number
+## The counter only advanced when a read happened to land on a newline, so a
+## value on a line whose newline had not been read yet reported the line
+## before it: the last line of input without a trailing newline, and any value
+## ending exactly on the read-buffer boundary.
+
+printf '1\n2\n3\n' > $d/input
+printf '1\n2\n3\n' > $d/expected
+$VALGRIND $Q $JQ -c input_line_number $d/input > $d/out
+cmp $d/out $d/expected
+
+# no trailing newline on the last line (#2244)
+printf '1\n2\n3' > $d/input
+printf '1\n2\n3\n' > $d/expected
+$VALGRIND $Q $JQ -c input_line_number $d/input > $d/out
+cmp $d/out $d/expected
+
+# a single value with no trailing newline is still on line 1
+printf '0' > $d/input
+echo 1 > $d/expected
+$VALGRIND $Q $JQ -c input_line_number $d/input > $d/out
+cmp $d/out $d/expected
+
+# raw input, no trailing newline
+printf 'a\nb\nc' > $d/input
+printf '1\n2\n3\n' > $d/expected
+$VALGRIND $Q $JQ -R -c input_line_number $d/input > $d/out
+cmp $d/out $d/expected
+
+# a value ending exactly on the read-buffer boundary (#2242). The lengths
+# sweep a few bytes around the boundary of the 4096-byte read buffer in
+# src/util.c; update them if the buffer size changes.
+for len in 4087 4088 4089 4090 4091 4092 4093; do
+    awk -v n=$len 'BEGIN{printf "0\n\""; while (n-- > 0) printf "a"; printf "\"\n0\n"}' > $d/input
+    printf '1\n2\n3\n' > $d/expected
+    $VALGRIND $Q $JQ -c input_line_number $d/input > $d/out
+    cmp $d/out $d/expected
+done
+
+# several values on one line all report that line
+printf '1 2 3\n' > $d/input
+printf '1\n1\n1\n' > $d/expected
+$VALGRIND $Q $JQ -c input_line_number $d/input > $d/out
+cmp $d/out $d/expected
+
+# error locations report the same line as input_line_number
+cat > $d/expected <<'EOF'
+jq: error (at <stdin>:1): Cannot index number with string ("a")
+jq: error (at <stdin>:2): Cannot index number with string ("a")
+EOF
+if printf '1\n2' | $VALGRIND $Q $JQ .a > /dev/null 2> $d/out; then
+  echo "jq succeeded unexpectedly" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
 
 ## Fuzz parser
 
@@ -451,6 +721,30 @@ if ! grep -q "circular import" $d/out; then
     exit 1
 fi
 
+# Module errors should not be followed by an empty line
+cat > $d/expected <<EOF
+jq: error: module not found: nonexist
+jq: 1 compile error
+jq: error: Relative paths to modules may not traverse to parent directories (a/../b)
+jq: 1 compile error
+jq: error: circular import of cycle_self.jq
+jq: 1 compile error
+jq: error loading data file bad.json: Unfinished JSON term at EOF at line 1, column 1
+jq: 1 compile error
+EOF
+printf '{' > $d/bad.json
+: > $d/out
+for prog in 'import "nonexist" as x; .' 'import "a/../b" as x; .' \
+            'import "cycle_self" as s; .' 'import "bad" as $b; .'; do
+  if $VALGRIND $Q $JQ -L "$mods" -L "$d" -n "$prog" 2>> $d/out; then
+    echo "Module error expected for: $prog" 1>&2
+    exit 1
+  fi
+done
+sed -e 's|circular import of .*[/\\]|circular import of |' \
+    -e 's|data file .*[/\\]|data file |' $d/out > $d/out2
+cmp $d/out2 $d/expected
+
 ## Halt
 
 if ! $VALGRIND $Q $JQ -n halt; then
@@ -471,6 +765,29 @@ elif [ $? -ne 11 ]; then
     echo "jq halt_error(11) had wrong error code" 1>&2
     exit 1
 fi
+for opt in '' -e; do
+    if $VALGRIND $Q $VG_EXIT0 $JQ $opt -n 'halt_error(-1)'; then
+        echo "jq $opt halt_error(-1) didn't work as expected" 1>&2
+        exit 1
+    elif [ $? -ne 255 ]; then
+        echo "jq $opt halt_error(-1) had wrong error code" 1>&2
+        exit 1
+    fi
+done
+# Nonzero integer statuses with zero low bits and invalid codes exit with 5.
+for code in 256 -256 nan infinite -infinite 1e20 -1e20; do
+    if $VALGRIND $Q $VG_EXIT0 $JQ -n "halt_error($code)"; then
+        echo "jq halt_error($code) didn't work as expected" 1>&2
+        exit 1
+    elif [ $? -ne 5 ]; then
+        echo "jq halt_error($code) had wrong error code" 1>&2
+        exit 1
+    fi
+done
+if ! $VALGRIND $Q $VG_EXIT0 $JQ -n 'halt_error(0.5)'; then
+    echo "jq halt_error(0.5) had wrong error code" 1>&2
+    exit 1
+fi
 if [ -n "$($VALGRIND $Q $JQ -n 'halt_error(1)' 2>&1)" ]; then
     echo "jq halt_error(1) had unexpected output" 1>&2
     exit 1
@@ -487,7 +804,7 @@ if [ "$($VALGRIND $Q $JQ -n '"x\u0000y\u0000z" | halt_error(1)' 2>&1 | tr '\0' '
     echo "jq halt_error(1) had unexpected output" 1>&2
     exit 1
 fi
-if [ "$($VALGRIND $Q $JQ -n '{"a":"xyz"} | halt_error(1)' 2>&1)" != '{"a":"xyz"}' ]; then
+if [ "$($VALGRIND $Q $JQ -n '{"a":"xyz"} | halt_error(1)' 2>&1 || echo "z")" != '{"a":"xyz"}z' ]; then
     echo "jq halt_error(1) had unexpected output" 1>&2
     exit 1
 fi
@@ -674,39 +991,91 @@ for colors in '/' '[30' '30m' '30:31m:32' '30:*:31' 'invalid'; do
 done
 unset JQ_COLORS
 
-# Check $NO_COLOR
+# Check $NO_COLOR and $TERM
 test_no_color=true
 $msys  && test_no_color=false
 $mingw && test_no_color=false
 $sunos && test_no_color=false
+# NetBSD's script(1) intermittently loses the whole session output (the
+# output file comes back empty for fast commands about half the time), so
+# the pty checks cannot run reliably there.
+$netbsd && test_no_color=false
 if $test_no_color && command -v script >/dev/null 2>&1; then
   if script -qc echo /dev/null >/dev/null 2>&1; then
     faketty() { script -qec "$*" /dev/null; }
   else # macOS
-    faketty() { script -q /dev/null "$@" /dev/null |
+    faketty() { script -q /dev/null "$@" /dev/null </dev/null |
       sed 's/^\x5E\x44\x08\x08//'; }
   fi
 
-  faketty $JQ_NO_B -n . > $d/color
+  faketty env TERM=xterm-256color $JQ_NO_B -n . > $d/color
   printf '\033[0;90mnull\033[0m\r\n' > $d/expect
   od -tc $d/expect
   od -tc $d/color
   cmp $d/color $d/expect
-  faketty env NO_COLOR= $JQ_NO_B -n . > $d/color
+  faketty env TERM=xterm-256color NO_COLOR= $JQ_NO_B -n . > $d/color
   printf '\033[0;90mnull\033[0m\r\n' > $d/expect
   od -tc $d/expect
   od -tc $d/color
   cmp $d/color $d/expect
-  faketty env NO_COLOR=1 $JQ_NO_B -n . > $d/color
+  faketty env TERM=xterm-256color NO_COLOR=1 $JQ_NO_B -n . > $d/color
   printf 'null\r\n' > $d/expect
   od -tc $d/expect
   od -tc $d/color
   cmp $d/color $d/expect
-  faketty env NO_COLOR=1 $JQ_NO_B -Cn . > $d/color
+  faketty env TERM=xterm-256color NO_COLOR=1 $JQ_NO_B -Cn . > $d/color
   printf '\033[0;90mnull\033[0m\r\n' > $d/expect
   od -tc $d/expect
   od -tc $d/color
   cmp $d/color $d/expect
+  faketty env TERM=dumb $JQ_NO_B -n . > $d/color
+  printf 'null\r\n' > $d/expect
+  od -tc $d/expect
+  od -tc $d/color
+  cmp $d/color $d/expect
+  faketty env TERM=dumb $JQ_NO_B -Cn . > $d/color
+  printf '\033[0;90mnull\033[0m\r\n' > $d/expect
+  od -tc $d/expect
+  od -tc $d/color
+  cmp $d/color $d/expect
+  faketty env TERM= $JQ_NO_B -n . > $d/color
+  printf 'null\r\n' > $d/expect
+  od -tc $d/expect
+  od -tc $d/color
+  cmp $d/color $d/expect
+  faketty env TERM= $JQ_NO_B -Cn . > $d/color
+  printf '\033[0;90mnull\033[0m\r\n' > $d/expect
+  od -tc $d/expect
+  od -tc $d/color
+  cmp $d/color $d/expect
+  (unset TERM; faketty $JQ_NO_B -n . > $d/color)
+  printf 'null\r\n' > $d/expect
+  od -tc $d/expect
+  od -tc $d/color
+  cmp $d/color $d/expect
+  (unset TERM; faketty $JQ_NO_B -Cn . > $d/color)
+  printf '\033[0;90mnull\033[0m\r\n' > $d/expect
+  od -tc $d/expect
+  od -tc $d/color
+  cmp $d/color $d/expect
+fi
+
+# Reset colors when interrupted (#1445)
+if ! $msys && ! $mingw && ! $sunos &&
+   ! sh -c 'kill -INT $$; exit 0' 2>/dev/null; then
+  { st=0
+    sh -c 'echo $$ > "$0"; exec "$@"' $d/pid $JQ_NO_B -nC '"x" * 10000000' ||
+      st=$?
+    echo $st > $d/status
+  } | {
+    dd bs=1 count=1 2>/dev/null
+    kill -INT "$(cat $d/pid)"
+    cat
+  } > $d/out
+  test "$(kill -l "$(cat $d/status)")" = INT
+  printf '\033[0m' > $d/expect
+  tail -c 4 $d/out | od -tc
+  tail -c 4 $d/out | cmp - $d/expect
 fi
 
 # #2785
@@ -755,6 +1124,15 @@ EOF
       echo "jq does not honor LC_ALL environment variable ($dt1, $dt2, $dt3)"
       exit 1
     fi
+  fi
+fi
+
+# strflocaltime/1 allows a format that expands to an empty string
+l=fr_FR.UTF-8
+if ! $msys && ! $mingw && [ -z "$(LC_ALL=$l date +%p 2>/dev/null)" ]; then
+  if ! out=$(LC_ALL=$l $VALGRIND $Q $JQ -n '0 | strflocaltime("%p")' 2>&1) || [ "$out" != '""' ]; then
+    echo "strflocaltime(\"%p\") in $l should output an empty string but got: $out"
+    exit 1
   fi
 fi
 
@@ -875,6 +1253,24 @@ printf '[\n      {\n            "a": 1\n      }\n]\n' > $d/expected
 $JQ --indent 6 -n "[{a:1}]" > $d/out
 cmp $d/out $d/expected
 
+# Indentation deeper than the chunks put_indent() writes at once
+{
+  for i in 0 1 2 3 4 5; do printf '%*s[\n' $((i * 7)) ''; done
+  printf '%*s1\n' 42 ''
+  for i in 5 4 3 2 1 0; do printf '%*s]\n' $((i * 7)) ''; done
+} > $d/expected
+$JQ --indent 7 -n "[[[[[[1]]]]]]" > $d/out
+cmp $d/out $d/expected
+
+tabs() { i=0; while [ $i -lt $1 ]; do printf '\t'; i=$((i + 1)); done; }
+{
+  for n in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do tabs $n; printf '[\n'; done
+  tabs 18; printf '1\n'
+  for n in 17 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0; do tabs $n; printf ']\n'; done
+} > $d/expected
+$JQ --tab -n "[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]" > $d/out
+cmp $d/out $d/expected
+
 if ! $msys && ! $mingw; then
   # Test handling of timezones -- #2429, #2475
   if ! r=$(TZ=Asia/Tokyo $JQ -rn '1731627341 | strflocaltime("%F %T %z %Z")') \
@@ -939,6 +1335,20 @@ $JQ -nf $d/prog.jq 2> $d/out && {
 }
 diff $d/out $d/expected
 
+# Test 3: Too many function parameters in a nested function (issue #3661)
+echo "Testing function parameter limit in a nested function..."
+cat > $d/expected <<EOF
+jq: error: function has too many parameters (max 4095)
+jq: error: too many function parameters or local function definitions (max 4095)
+jq: 2 compile errors
+EOF
+$JQ -rn '"def g(\([range(4097) | "a\(.)"] | join(";"))): .; def f: g(\([range(4097)] | join(";"))); f"' > $d/prog.jq
+$JQ -nf $d/prog.jq 2> $d/out && {
+  echo "Expected compile error for too many parameters in a nested function"
+  exit 1
+}
+diff $d/out $d/expected
+
 # CVE-2026-33948: No NUL truncation in the JSON parser
 if printf '{}\x00{}' | $JQ >/dev/null 2> /dev/null; then
   printf 'Error expected but jq exited successfully\n' 1>&2
@@ -968,5 +1378,26 @@ if $JQ -nf "$d/nul_modulemeta.jq" >/dev/null 2>/dev/null; then
   printf 'Error expected for modulemeta with NUL bytes\n' 1>&2
   exit 1
 fi
+
+# --rawfile and --slurpfile report a failure to load the file consistently,
+# without claiming that an unreadable file contains bad JSON
+if $VALGRIND $JQ -n --rawfile x "$d/does-not-exist" '$x' >/dev/null 2>$d/err; then
+  printf 'Error expected for --rawfile with a missing file\n' 1>&2
+  exit 1
+fi
+# MSYS/MinGW converts "$d/..." to a native Windows path when passing it to
+# jq.exe, so match on the file name rather than the full path.
+grep -q "^jq: Failed to load --rawfile x .*does-not-exist: Could not open " $d/err
+if $VALGRIND $JQ -n --slurpfile x "$d/does-not-exist" '$x' >/dev/null 2>$d/err; then
+  printf 'Error expected for --slurpfile with a missing file\n' 1>&2
+  exit 1
+fi
+grep -q "^jq: Failed to load --slurpfile x .*does-not-exist: Could not open " $d/err
+printf '[1,' > $d/truncated.json
+if $VALGRIND $JQ -n --slurpfile x $d/truncated.json '$x' >/dev/null 2>$d/err; then
+  printf 'Error expected for --slurpfile with a truncated JSON file\n' 1>&2
+  exit 1
+fi
+grep -q "^jq: Failed to load --slurpfile x .*truncated.json: Unfinished JSON term" $d/err
 
 exit 0

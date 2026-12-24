@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <errno.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -338,6 +339,32 @@ static void set_error(jq_state *jq, jv value) {
   jq->error = value;
 }
 
+// Whether the error is raised by `break $label`, possibly wrapped by
+// TRY_END on the way back. GENLABEL creates the label as {"__jq": <number>}.
+static int is_break_error(jv error) {
+  jv msg = jv_invalid_get_msg(error);
+  while (jv_get_kind(msg) == JV_KIND_INVALID && jv_invalid_has_msg(jv_copy(msg)))
+    msg = jv_invalid_get_msg(msg);
+  if (jv_get_kind(msg) != JV_KIND_OBJECT || jv_object_length(jv_copy(msg)) != 1) {
+    jv_free(msg);
+    return 0;
+  }
+  jv label = jv_object_get(msg, jv_string("__jq"));
+  int ret = jv_get_kind(label) == JV_KIND_NUMBER;
+  jv_free(label);
+  return ret;
+}
+
+// Same as jv_cmp on two numbers, but does not consume them.
+static int range_cmp(jv a, jv b) {
+#ifdef USE_DECNUM
+  if (jv_number_has_literal(a) && jv_number_has_literal(b))
+    return jv_cmp(jv_copy(a), jv_copy(b));
+#endif
+  double da = jv_number_value(a), db = jv_number_value(b);
+  return da < db || isnan(da) ? -1 : da == db ? 0 : 1;
+}
+
 #define ON_BACKTRACK(op) ((op)+NUM_OPCODES)
 
 jv jq_next(jq_state *jq) {
@@ -525,7 +552,7 @@ jv jq_next(jq_state *jq) {
         jv_free(max);
         jv_free(step);
         goto do_backtrack;
-      } else if (jv_cmp(jv_copy(*var), jv_copy(max)) * jv_cmp(jv_copy(step), jv_number(0)) >= 0) {
+      } else if (range_cmp(*var, max) * range_cmp(step, jv_number(0)) >= 0) {
         jv_free(max);
         jv_free(step);
         goto do_backtrack;
@@ -883,15 +910,11 @@ jv jq_next(jq_state *jq) {
         jv_free(stack_pop(jq));
         goto do_backtrack;
       }
-      // `try EXP ...` exception caught in EXP
-      // DESTRUCTURE_ALT doesn't want the error message on the stack,
-      // as we would just want to throw it away anyway.
-      if (opcode != ON_BACKTRACK(DESTRUCTURE_ALT)) {
-        jv_free(stack_pop(jq)); // free the input
-        stack_push(jq, jv_invalid_get_msg(jq->error));  // push the error's message
-      } else {
-        jv_free(jq->error);
-      }
+      // Propagate break's control-flow error to its label.
+      if (is_break_error(jv_copy(jq->error)))
+        goto do_backtrack;
+
+      jv_free(jq->error);
       jq->error = jv_null();
       uint16_t offset = *pc++;
       pc += offset;

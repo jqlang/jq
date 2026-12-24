@@ -42,13 +42,6 @@ null
 {"x":-1}
 {"x":1}
 
-# The input line starts with a 0xFEFF (byte order mark) codepoint
-# No, there is no reason to have a byte order mark in UTF8 text.
-# But apparently people do, so jq shouldn't break on it.
-.
-﻿"byte order mark"
-"byte order mark"
-
 # We test escapes by matching them against Unicode codepoints
 # FIXME: more tests needed for weird unicode stuff (e.g. utf16 pairs)
 "Aa\r\n\t\b\f\u03bc"
@@ -91,6 +84,16 @@ null
 "Zm/Ds2Jhcgo="
 "foóbar\n"
 
+# Invalid UTF-8 next to ASCII runs is still replaced
+map(@base64d)
+["YWJjZGVmZ2hpav9rbG1ub3A=", "YWJjZGVmZ2hpasOpa2xtbm9w5pel", "/2FiY2RlZmdoaWo=", "YWJjZGVmZ2hpauaX", "YWJjZGVmZ2hpau2ggHh5eg=="]
+["abcdefghij�klmnop","abcdefghijéklmnop日","�abcdefghij","abcdefghij�","abcdefghij�xyz"]
+
+# Truncated UTF-8 sequence keeps the characters after it
+map(@base64d)
+["8Fo=", "4mE=", "8J9a", "YfBaYg==", "8J+Y"]
+["�Z","�a","�Z","a�Zb","�"]
+
 @uri
 "\u03bc"
 "%CE%BC"
@@ -106,6 +109,15 @@ null
 [.[]|tojson|fromjson]
 ["foo", 1, ["a", 1, "b", 2, {"foo":"bar"}]]
 ["foo",1,["a",1,"b",2,{"foo":"bar"}]]
+
+# Put escapes on both sides of runs of bytes that need no escaping
+map(tojson)
+["abcdefg\"", "abcdefgh\\", "abcdefghi\u0001j", "abcdefghijklmno\u007f", "abcdefgh\té", "abcdefghijklmnop\n"]
+["\"abcdefg\\\"\"","\"abcdefgh\\\\\"","\"abcdefghi\\u0001j\"","\"abcdefghijklmno\\u007f\"","\"abcdefgh\\té\"","\"abcdefghijklmnop\\n\""]
+
+[range(18) as $i | ("\"", "\\", "\u0001", "\u007f", "é", "😀") as $c | "abcdefghijklmnopq"[:$i] + $c + "abcdefghijklmnopq"[$i:] | (tojson | fromjson) == .] | all
+null
+true
 
 #
 # Dictionary construction syntax
@@ -491,6 +503,15 @@ flatten(3,2,1)
 "abcdefghi"
 ["","","abcdefg","hi","",""]
 
+# Extending an array slice should not expose elements past the slice (#3022)
+[range(10)] | .[0:3] | .[5] = true
+null
+[0,1,2,null,null,true]
+
+[range(6) | {index: .}] | .[1:3] | .[5] = true
+null
+[{"index":1},{"index":2},null,null,null,true]
+
 del(.[2:4],.[0],.[-2:])
 [0,1,2,3,4,5,6,7]
 [1,4,5]
@@ -698,6 +719,16 @@ true
 true
 true
 
+# #2968
+1e999999999 > 1e-1147483645
+null
+true
+
+1e-1147483645, 1e-1147483646
+null
+1E-1147483645
+0E-1147483645
+
 25 % 7
 null
 4
@@ -714,6 +745,18 @@ null
 null
 [true,true]
 
+nan|isfinite
+null
+false
+
+[0, 1, nan, infinite, -infinite] | map(isfinite)
+null
+[true, true, false, false, false]
+
+[0, 1, nan, infinite, -infinite] | [.[] | finites]
+null
+[0, 1]
+
 1 + tonumber + ("10" | tonumber)
 4
 15
@@ -721,6 +764,10 @@ null
 "123\u0000456" | try tonumber catch .
 null
 "string (\"123\\u0000456\") cannot be parsed as a number"
+
+"" | try tonumber catch .
+null
+"string (\"\") cannot be parsed as a number"
 
 map(toboolean)
 ["false","true",false,true]
@@ -899,6 +946,16 @@ def x(a;b): a as $a | b as $b | $a + $b; def y($a;$b): $a + $b; def check(a;b): 
 [1,2,3]
 true
 
+def x: 0; def f($x; g; $g): [$x, x, g, $g]; f(1; 2; 3)
+null
+[1,0,2,3]
+
+%%FAIL
+def f($x): x; f(1)
+jq: error: x/0 is not defined at <top-level>, line 1, column 12:
+    def f($x): x; f(1)
+               ^
+
 # test backtracking through function calls and returns
 # this test is *evil*
 [[20,10][1,0] as $x | def f: (100,200) as $y | def g: [$x + $y, .]; . + $x | g; f[0] | [f][0][1] | f]
@@ -1062,6 +1119,14 @@ null
 [5]
 6
 
+label $out | . as [$a] ?// $b | {$a, $b}, break $out
+[7]
+{"a":7,"b":null}
+
+[first((. as [$a] ?// $b | {$a, $b})?)]
+[7]
+[{"a":7,"b":null}]
+
 . as $dot|any($dot[];not)
 [1,2,3,4,true,false,1,2,3,4,5]
 true
@@ -1140,6 +1205,19 @@ path(.)
 42
 []
 
+# Regression test for #3128
+[path({} as {$a} | .), path(. as {$a} | .)]
+null
+[[], []]
+
+path({meta: {key: "a"}} as {meta: {$key}} | .[$key])
+{"a": 1}
+["a"]
+
+[path({key: "a"} as {$key} ?// [$key] | .[$key]), path(["a"] as {$key} ?// [$key] | .[$key])]
+{"a": 1}
+[["a"], ["a"]]
+
 try path(.a | map(select(.b == 0))) catch .
 {"a":[{"b":0}]}
 "Invalid path expression with result [{\"b\":0}]"
@@ -1185,6 +1263,24 @@ map(delpaths([[0,"foo"]]))
 null
 {"bar":false, "foo": [null, 20]}
 {"bar":false}
+
+# Deletions under positive and negative aliases use the original array.
+del(.[0][-6], .[-1][6]), del(.[-1][-6], .[0][6])
+[[0,1,2,3,4,5,6,7,8,9]]
+[[0,1,2,3,5,7,8,9]]
+[[0,1,2,3,5,7,8,9]]
+
+del(.[-1][0], .[0][0].x)
+[[{"x":1},null,{}]]
+[[null,{}]]
+
+del(.[0][0:2], .[-1][1:3])
+[[{},null,2,{},4]]
+[[{},4]]
+
+del(.[0:1][0][1], .[0][0])
+[[0,1,2,3,4],[5,6,7]]
+[[2,3,4],[5,6,7]]
 
 delpaths([[-200]])
 [1,2,3]
@@ -1485,6 +1581,11 @@ try error(0) // 1
 null
 1
 
+# Lex token test #3589, like error(0)? // 1
+error(0) ?// 1
+null
+1
+
 1, try error(2), 3
 null
 1
@@ -1754,6 +1855,38 @@ has(nan)
 [0,1,2]
 false
 
+has(infinite)
+[0,1,2]
+false
+
+has(-infinite)
+[0,1,2]
+false
+
+del(.[infinite])
+[1,2,3]
+[1,2,3]
+
+del(.[-infinite])
+[1,2,3]
+[1,2,3]
+
+has(1e10)
+[0,1,2]
+false
+
+has(-1e10)
+[0,1,2]
+false
+
+del(.[1e10])
+[1,2,3]
+[1,2,3]
+
+del(.[-1e10])
+[1,2,3]
+[1,2,3]
+
 keys
 [42,3,35]
 [0,1,2]
@@ -1844,6 +1977,24 @@ ascii_upcase
 "useful but not for é"
 "USEFUL BUT NOT FOR é"
 
+# Only A-Z and a-z change; the neighbouring bytes @ [ ` { and non-ASCII do not
+[ascii_downcase, ascii_upcase]
+"@AZ[`az{ ÀÉé ǅ 日本 😀 0123456789 THE QUICK brown fox JUMPS over"
+["@az[`az{ ÀÉé ǅ 日本 😀 0123456789 the quick brown fox jumps over","@AZ[`AZ{ ÀÉé ǅ 日本 😀 0123456789 THE QUICK BROWN FOX JUMPS OVER"]
+
+[ascii_downcase, ascii_upcase]
+""
+["",""]
+
+# An embedded NUL does not end the string
+[ascii_downcase, ascii_upcase]
+"A\u0000z"
+["a\u0000z","A\u0000Z"]
+
+[.[] | try ascii_downcase catch ., try ascii_upcase catch .]
+[null, ["A"]]
+["ascii_downcase input must be a string","ascii_upcase input must be a string","ascii_downcase input must be a string","ascii_upcase input must be a string"]
+
 bsearch(0,1,2,3,4)
 [1,2,3]
 -1
@@ -1868,6 +2019,12 @@ strftime("%A, %B %d, %Y")
 1435677542.822351
 "Tuesday, June 30, 2015"
 
+# Non-ASCII text in the format must survive the C library's code page
+# on Windows (it failed with "result too long" under code page 932)
+[strftime("%Y年%m月%d日 ✓"), strflocaltime("%H時%M分 📅")]
+[2015,5,30,15,19,2,2,180]
+["2015年06月30日 ✓","15時19分 📅"]
+
 strftime("%Y-%m-%dT%H:%M:%SZ")
 [2024,2,15]
 "2024-03-15T00:00:00Z"
@@ -1884,6 +2041,20 @@ gmtime[5]
 1425599507.25
 47.25
 
+# Invalid timestamp conversions must be catchable, including through formatters.
+[(1e20, -1e20, infinite, -infinite, nan, 9223372036854775808, 18446744073709551616, -18446744073709551616) | (try gmtime catch ., try localtime catch ., try strftime("%Y") catch ., try strflocaltime("%Y") catch .)] | length == 32 and all(. == "error converting number of seconds since epoch to datetime")
+null
+true
+
+# Input is a timestamp half a second before the epoch. gmtime returns
+# [year, month(0-based), day, hour, minute, seconds], so this is
+# Dec 31 1969 23:59:59.5: floor-based conversion plus fractional seconds.
+# (Skip weekday/year-day: Windows CRT gmtime computes them wrong for
+# negative time_t.)
+gmtime | .[0:6]
+-0.5
+[1969,11,31,23,59,59.5]
+
 # test invalid tm input
 try strftime("%Y-%m-%dT%H:%M:%SZ") catch .
 ["a",1,2,3,4,5,6,7]
@@ -1897,6 +2068,21 @@ try mktime catch .
 ["a",1,2,3,4,5,6,7]
 "mktime requires parsed datetime inputs"
 
+# every field is carried into the larger fields instead of being clamped;
+# a year that does not fit in an int is an error (#3731)
+[.[] | try mktime catch .]
+[[2015,0,1,0,0,3e9,3,0],[2100,0,1,0,0,-3e9,5,0],[1e10,0,1,0,0,0,0,0],[2015,0,1,0,0,86400,3,0]]
+[4420070400,1102444800,"mktime requires parsed datetime inputs",1420156800]
+
+1420070400 | gmtime | .[5] += 3e9 | mktime | todate
+null
+"2110-01-25T05:20:00Z"
+
+# a day of the month past INT_MAX is carried in whole 400-year cycles
+[-5877985,0,2147625901,0,0,0,0,0] | mktime
+null
+1420070400
+
 # oss-fuzz #67403: non-string argument with number input fails assert
 try ["OK", strftime([])] catch ["KO", .]
 0
@@ -1906,15 +2092,163 @@ try ["OK", strflocaltime({})] catch ["KO", .]
 0
 ["KO","strflocaltime/1 requires a string format"]
 
+[strftime("", " %Y ")]
+0
+["", " 1970 "]
+
+try strftime("%c" * 10) catch .
+0
+"strftime/1: result too long"
+
+[strflocaltime("", " %Y ")]
+[2015,2,5,23,51,47,4,63]
+["", " 2015 "]
+
+try strflocaltime("%c" * 10) catch .
+[2015,2,5,23,51,47,4,63]
+"strflocaltime/1: result too long"
+
 [strptime("%Y-%m-%dT%H:%M:%SZ")|(.,mktime)]
 "2015-03-05T23:51:47Z"
 [[2015,2,5,23,51,47,4,63],1425599507]
+
+# a format without a day of the month gives the first of the month
+[("2024-06" | strptime("%Y-%m")), ("2024" | strptime("%Y")) | ., todate]
+null
+[[2024,5,1,0,0,0,6,152],"2024-06-01T00:00:00Z",[2024,0,1,0,0,0,1,0],"2024-01-01T00:00:00Z"]
+
+"10:15" | strptime("%H:%M")
+null
+[1900,0,1,10,15,0,1,0]
+
+[-3,-2,-1,0,1 | gmtime | mktime]
+null
+[-3,-2,-1,0,1]
+
+[1970,0,0,23,59,59,0,0] | mktime
+null
+-1
 
 # Check day-of-week and day of year computations
 # (should trip an assert if this fails)
 last(range(365 * 67)|("1970-03-01T01:02:03Z"|strptime("%Y-%m-%dT%H:%M:%SZ")|mktime) + (86400 * .)|strftime("%Y-%m-%dT%H:%M:%SZ")|strptime("%Y-%m-%dT%H:%M:%SZ"))
 null
 [2037,1,11,1,2,3,3,41]
+
+# fromdateiso8601 accepts the calendar, ordinal and week date forms,
+# in both the extended and the basic representation
+[("2015-03-05T23:51:47Z", "20150305T235147Z", "2015-064T23:51:47Z", "2015064T235147Z", "2015-W10-4T23:51:47Z", "2015W104T235147Z") | fromdateiso8601]
+null
+[1425599507,1425599507,1425599507,1425599507,1425599507,1425599507]
+
+# fractional seconds, with either decimal sign
+[("2015-03-05T23:51:47.25Z", "2015-03-05T23:51:47,25Z", "20150305T235147.25Z") | fromdateiso8601]
+null
+[1425599507.25,1425599507.25,1425599507.25]
+
+# UTC offsets; an absent offset means UTC
+[("2015-03-06T08:51:47+09:00", "2015-03-06T08:51:47+0900", "2015-03-06T08:51:47+09", "2015-03-05T18:21:47-05:30", "2015-03-05T23:51:47z", "2015-03-05T23:51:47") | fromdateiso8601]
+null
+[1425599507,1425599507,1425599507,1425599507,1425599507,1425599507]
+
+# the date and the time may be separated by "T", "t" or a space
+[("2015-03-05t23:51:47Z", "2015-03-05 23:51:47Z") | fromdateiso8601]
+null
+[1425599507,1425599507]
+
+# the W, T and Z designators may be written in lower case
+[("2015-w10-4t23:51:47z", "2015w104t235147z", "2015-03-05t23:51:47z") | fromdateiso8601]
+null
+[1425599507,1425599507,1425599507]
+
+# expanded years carry a sign and exactly six digits
+[("+012015-03-05T23:51:47Z", "-000001-01-01T00:00:00Z", "+0020150305T235147Z", "+2025-03-05", "+02025-03-05", "+0002025-03-05") | try fromdateiso8601 catch "ERR"]
+null
+[316995119507,-62198755200,1425599507,"ERR","ERR","ERR"]
+
+# todateiso8601 pads the year to four digits, and writes years outside
+# 0000 to 9999 with a sign and at least six digits
+map(todate)
+[[1,0,1,0,0,0,0,0],[999,11,31,23,59,59,0,0],[1000,0,1,0,0,0,0,0],[1970,0,1,0,0,0,0,0],[9999,11,31,23,59,59,0,0],[10000,0,1,0,0,0,0,0],[12015,2,5,23,51,47,0,0],[1000000,0,1,0,0,0,0,0],[0,0,1,0,0,0,0,0],[-1,0,1,0,0,0,0,0]]
+["0001-01-01T00:00:00Z","0999-12-31T23:59:59Z","1000-01-01T00:00:00Z","1970-01-01T00:00:00Z","9999-12-31T23:59:59Z","+010000-01-01T00:00:00Z","+012015-03-05T23:51:47Z","+1000000-01-01T00:00:00Z","0000-01-01T00:00:00Z","-000001-01-01T00:00:00Z"]
+
+try todate catch .
+["a",1,2,3,4,5,6,7]
+"todateiso8601 requires parsed datetime inputs"
+
+# "24:00:00" is midnight of the following day, at any precision
+[("2015-03-05T24:00:00Z", "2015-03-05T24:00Z", "2015-03-05T24Z") | fromdateiso8601 | todate]
+null
+["2015-03-06T00:00:00Z","2015-03-06T00:00:00Z","2015-03-06T00:00:00Z"]
+
+# leap seconds are dropped rather than rejected
+"2015-06-30T23:59:60Z" | fromdateiso8601 | todate
+null
+"2015-06-30T23:59:59Z"
+
+# 2015 starts on a Thursday, so it has 53 ISO weeks
+"2015-W53-1T00:00:00Z" | fromdateiso8601 | todate
+null
+"2015-12-28T00:00:00Z"
+
+# 2016 is a leap year starting on a Friday: 366 days, but only 52 ISO weeks
+[("2016-366T00:00:00Z", "2016-W52-7T00:00:00Z") | fromdateiso8601 | todate]
+null
+["2016-12-31T00:00:00Z","2017-01-01T00:00:00Z"]
+
+# fromdateiso8601 is not limited by the range of a 32-bit time_t (#3276)
+fromdate
+"2038-01-19T03:14:08Z"
+2147483648
+
+# the time may drop its seconds, or its minutes and seconds
+[("2015-03-05T23:51Z", "2015-03-05T23Z", "20150305T2351Z", "20150305T23Z") | fromdateiso8601]
+null
+[1425599460,1425596400,1425599460,1425596400]
+
+# a decimal fraction belongs to the lowest component present
+[("2015-03-05T23:51:47,5Z", "2015-03-05T23:51,5Z", "2015-03-05T23,5Z") | fromdateiso8601]
+null
+[1425599507.5,1425599490,1425598200]
+
+# a date on its own is midnight UTC
+[("2015-03-05", "20150305", "2015-064", "2015064", "2015-W10-4", "2015W104") | fromdateiso8601]
+null
+[1425513600,1425513600,1425513600,1425513600,1425513600,1425513600]
+
+# the zone designator belongs to the time, so a bare date cannot carry one
+[("2015-03-05Z", "2015-03-05+09:00", "2015-03-05T") | try fromdateiso8601 catch "ERR"]
+null
+["ERR","ERR","ERR"]
+
+# the date must be complete, and a time must not be empty
+[("2015", "2015-03", "2015-W10", "2015-03T00:00:00Z", "T23:51:47Z", "T23:51:47", "23:51:47", "") | try fromdateiso8601 catch "ERR"]
+null
+["ERR","ERR","ERR","ERR","ERR","ERR","ERR","ERR"]
+
+# the date and the time must agree on whether separators are used,
+# and "YYYYMM" is ambiguous with "YYMMDD"
+[("2015-03-05T235147Z", "20150305T23:51:47Z", "201503T00:00:00Z", "2015-03-05T2351Z", "20150305T23:51Z", "20150305T23205Z") | try fromdateiso8601 catch "ERR"]
+null
+["ERR","ERR","ERR","ERR","ERR","ERR"]
+
+# out-of-range components are rejected
+[("2015-02-30T00:00:00Z", "2015-13-01T00:00:00Z", "2015-00-01T00:00:00Z", "2015-366T00:00:00Z", "2016-W53-1T00:00:00Z", "2015-W10-8T00:00:00Z", "2015-W00-1T00:00:00Z", "2015-03-05T25:00:00Z", "2015-03-05T24:00:01Z", "2015-03-05T24:01Z", "2015-03-05T23:60:00Z", "2015-03-05T23:51:47+24:00", "2015-03-05T23:51:47+09:") | try fromdateiso8601 catch "ERR"]
+null
+["ERR","ERR","ERR","ERR","ERR","ERR","ERR","ERR","ERR","ERR","ERR","ERR","ERR"]
+
+# the input must be exactly a datetime: no surrounding whitespace
+[(" 2015-03-05T23:51:47Z", "2015-03-05T23:51:47Z ") | try fromdateiso8601 catch "ERR"]
+null
+["ERR","ERR"]
+
+try fromdateiso8601 catch .
+123
+"fromdateiso8601 requires string inputs"
+
+try fromdateiso8601 catch .
+"not a date"
+"date \"not a date\" is not a valid ISO 8601 datetime"
 
 # module system
 import "a" as foo; import "b" as bar; def fooa: foo::a; [fooa, bar::a, bar::b, foo::a]
@@ -2083,6 +2417,14 @@ join("-")
 try join(1) catch .
 ["a","b"]
 "string (\"a\") and number (1) cannot be added"
+
+join(null)
+["a","b"]
+"ab"
+
+try join(",") catch .
+"abc"
+"Cannot iterate over string (\"abc\")"
 
 {if:0,and:1,or:2,then:3,else:4,elif:5,end:6,as:7,def:8,reduce:9,foreach:10,try:11,catch:12,label:13,import:14,include:15,module:16}
 null
@@ -2278,6 +2620,11 @@ true
 null
 true
 
+# Unary negation keeps the sign of zero
+[-0, -(-0), (.[] | -.)] | map(tojson)
+[0, -0]
+["-0","0","-0","0"]
+
 . |= try . catch .
 1
 1
@@ -2290,6 +2637,14 @@ true
 [9007199254740992,"9007199254740992",true]
 [9007199254740992,"9007199254740992",true]
 [13911860366432392,"13911860366432392",true]
+
+# Literals with more than 17 significant digits round to the nearest double
+.[] * 1 | tostring
+[100000000000000041, -12345678901234565.4, 9007199254740993.000000000000001, 1.00000000000000011102230246251565404236316680908203125001]
+"100000000000000050"
+"-12345678901234566"
+"9007199254740994"
+"1.0000000000000002"
 
 # abs, fabs, length
 abs
@@ -2585,6 +2940,12 @@ null
 0
 1
 
+# regression test for #3227 (reduce, non-empty source)
+reduce .[] as $x (0, 10; . + $x)
+[1, 2]
+3
+13
+
 # regression test for #3227 (foreach)
 foreach .[] as $x (0, 1; . + $x)
 [1, 2]
@@ -2644,6 +3005,11 @@ null
 try delpaths([[range(10001) | 0]]) catch .
 null
 "Path too deep"
+
+# a too-deep comparison of two paths is an error, not an abort
+try ((reduce range(10000) as $i ([]; [.])) as $x | null | delpaths([[$x], [$x]])) catch .
+null
+"Comparison too deep"
 
 # regression test for CVE-2026-40612
 reduce range(10000) as $_ ([]; [.]) | contains([[]])
