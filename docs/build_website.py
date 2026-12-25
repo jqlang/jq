@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+import functools
 import glob
+import html
 import itertools
 from jinja2 import Environment, FileSystemLoader, select_autoescape, pass_context
 from markdown import markdown
@@ -33,8 +35,33 @@ env.filters['entry_id'] = lambda input: re.sub(
         r'\1',  # e.g. range-range-range -> range
         re.sub(r' ?/ ?|,? ', '-',
                re.sub(r'[`;]|: .*|\(.*?\)| \[.+\]', '', input)))).lower()
+
+# List items that describe a command line option, a format string or a
+# function, e.g. <li><code>--slurp</code> / <code>-s</code>:</li>
+list_item_re = re.compile(r'<li>(?=\s*(?:<p>)?(<code>.*</code>):)')
+
+
+def list_item_title(match):
+    return html.unescape(re.sub(r'</?code>', '', match[1]))
+
+
+def list_item_id(match):
+    # e.g. --arg name value -> --arg, IN(source; s) -> in-source-s
+    name = re.match(r'[^ (]+(\(.*?\))?', list_item_title(match))[0]
+    return '-'.join(re.findall(r'[-@$\w]+', name)).lower()
+
+
+@functools.cache
+def render_markdown(input):
+    return markdown(input, extensions=['md_in_html'])
+
+
 env.filters['markdownify'] = lambda input: Markup(
-    markdown(input, extensions=['md_in_html']))
+    list_item_re.sub(lambda m: f'<li id="{html.escape(list_item_id(m))}">',
+                     render_markdown(input)))
+env.filters['list_items'] = lambda input: [
+    (list_item_title(m), list_item_id(m))
+    for m in list_item_re.finditer(render_markdown(input))]
 env.filters['no_paragraph'] = lambda input: Markup(re.sub(r'</?p>', '', input))
 
 env.globals['unique_id'] = pass_context(
