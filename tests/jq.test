@@ -3050,3 +3050,11 @@ null
 try ((reduce range(10001) as $_ ({}; {a: .})) as $x | [$x, $x] | unique) catch .
 null
 "Comparison too deep"
+
+# halt_error/1 reports its exit code argument, not its input, when the
+# argument is not a number
+.[] as [$x, $y] | try ($x | halt_error($y)) catch .
+[["bye","x"],[1,null],[[1,2],{"a":1}]]
+"string (\"x\") halt_error/1: number required"
+"null (null) halt_error/1: number required"
+"object ({\"a\":1}) halt_error/1: number required"
