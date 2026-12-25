@@ -48,6 +48,16 @@ printf 'a\0b\nc\0d\ne' > $d/input
 $VALGRIND $Q $JQ -Rse '. == "a\u0000b\nc\u0000d\ne"' $d/input
 $VALGRIND $Q $JQ -Rne '[inputs] == ["a\u0000b", "c\u0000d", "e"]' $d/input
 
+# An incomplete UTF-8 sequence at the end of the read buffer does not hide the
+# newline that follows it
+for bytes in '\351' '\351x' '\360' '\360\237' '\360\237\230'; do
+  { head -c 4090 /dev/zero | tr '\0' x; printf "$bytes"'\nb\n'; } > $d/input
+  $VALGRIND $Q $JQ -Rne '[inputs | [. == "b", input_line_number]] ==
+    [[false, 1], [true, 2]]' $d/input
+done
+{ head -c 4090 /dev/zero | tr '\0' x; printf '\351\342\202\254'; } > $d/input
+$VALGRIND $Q $JQ -Rse '.[4090:] == "\ufffd\u20ac"' $d/input
+
 printf 'A\r\nB\r\n' > $d/input
 $VALGRIND $Q $JQ -Rse '. == "A\r\nB\r\n"' $d/input
 $VALGRIND $Q $JQ -Rse '. == "A\r\nB\r\n"' < $d/input
