@@ -57,6 +57,8 @@ for bytes in '\351' '\351x' '\360' '\360\237' '\360\237\230'; do
 done
 { head -c 4090 /dev/zero | tr '\0' x; printf '\351\342\202\254'; } > $d/input
 $VALGRIND $Q $JQ -Rse '.[4090:] == "\ufffd\u20ac"' $d/input
+{ head -c 4095 /dev/zero | tr '\0' x; printf '\351\342\202\254'; } > $d/input
+$VALGRIND $Q $JQ -ne --rawfile a $d/input '$a[4095:] == "\ufffd\u20ac"'
 
 printf 'A\r\nB\r\n' > $d/input
 $VALGRIND $Q $JQ -Rse '. == "A\r\nB\r\n"' $d/input

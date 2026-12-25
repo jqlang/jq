@@ -410,21 +410,8 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
         state->buf_valid_len = i;
       } else if (p == NULL) {
         state->buf_valid_len = max_gets_len - 1;
-        char *end = state->buf + state->buf_valid_len;
-        int len = 0;
-        if (jvp_utf8_backtrack(end - 1, state->buf, &len) && len > 0) {
-          // Stop at a byte that does not continue the codepoint, as it may be
-          // the newline that ends this line.
-          int c;
-          while (len-- > 0 && (c = getc(state->current_input)) != EOF) {
-            if ((c & 0xC0) != 0x80) {
-              ungetc(c, state->current_input);
-              break;
-            }
-            *end++ = c;
-          }
-          state->buf_valid_len = end - state->buf;
-        }
+        state->buf_valid_len += jvp_utf8_read_rest(state->buf, state->buf_valid_len,
+                                                   state->current_input);
       } else {
         state->buf_valid_len = (p - state->buf) + 1;
       }
