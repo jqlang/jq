@@ -1388,4 +1388,26 @@ if $VALGRIND $JQ -n --slurpfile x $d/truncated.json '$x' >/dev/null 2>$d/err; th
 fi
 grep -q "^jq: Failed to load --slurpfile x .*truncated.json: Unfinished JSON term" $d/err
 
+# Stop at the first output error rather than running the program to its end
+if ! $msys && ! $mingw && [ -c /dev/full ]; then
+  if $VALGRIND $Q $JQ -n --unbuffered '1, ("not reached" | stderr)' > /dev/full 2> $d/err; then
+    printf 'Error expected for a failed write to stdout\n' 1>&2
+    exit 1
+  fi
+  if grep -q 'not reached' $d/err; then
+    printf 'jq kept running the program after an output error\n' 1>&2
+    exit 1
+  fi
+  grep -q '^jq: error: writing output failed: ' $d/err
+
+  if printf '1 "not reached"' | $VALGRIND $Q $JQ --unbuffered 'stderr' > /dev/full 2> $d/err; then
+    printf 'Error expected for a failed write to stdout\n' 1>&2
+    exit 1
+  fi
+  if grep -q 'not reached' $d/err; then
+    printf 'jq kept reading inputs after an output error\n' 1>&2
+    exit 1
+  fi
+fi
+
 exit 0
