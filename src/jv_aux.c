@@ -490,6 +490,9 @@ static jv delpaths_sorted(jv object, jv paths, int start, int *marked) {
         jv_free(key);
         jv_free(subobject);
       } else {
+        // Drop the object's own reference so the subobject is not copied
+        if (jv_get_kind(object) == JV_KIND_OBJECT)
+          object = jv_object_set(object, jv_copy(key), jv_null());
         jv newsubobject = delpaths_sorted(subobject, jv_array_slice(jv_copy(paths), i, j), start+1, marked);
         if (!jv_is_valid(newsubobject)) {
           jv_free(key);
@@ -551,7 +554,14 @@ jv jv_delpaths(jv object, jv paths) {
     jv_free(object);
     return jv_null();
   }
-  jv original = jv_copy(object);
+  // Only needed when deleting from arrays; keeping it makes deletions copy
+  jv original = jv_null();
+  jv_array_foreach(paths, i, elem) {
+    jv last = jv_array_get(elem, jv_array_length(jv_copy(elem)) - 1);
+    if (jv_get_kind(last) != JV_KIND_STRING && jv_get_kind(original) == JV_KIND_NULL)
+      original = jv_copy(object);
+    jv_free(last);
+  }
   int marked = 0;
   object = delpaths_sorted(object, paths, 0, &marked);
   if (marked && jv_is_valid(object))
