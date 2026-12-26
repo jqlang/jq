@@ -622,13 +622,28 @@ sections:
       - title: "Parenthesis"
         body: |
 
-          Parenthesis work as a grouping operator just as in any typical
-          programming language.
+          Parentheses group a filter without changing its input or collecting
+          its outputs. Inside `(.a | .b)`, the pipe passes the result of `.a`
+          to `.b`. In `(.a | .b), .c`, the comma runs both branches on the
+          same original input, so `.c` reads from the original object.
+
+          A grouped filter can still produce multiple results. Compare
+          `(.a, .c)`, which emits two values, with `[.a, .c]`, which collects
+          them into one array.
 
         examples:
           - program: '(. + 2) * 5'
             input: '1'
             output: ['15']
+          - program: '(.a | .b), .c'
+            input: '{"a":{"b":1,"c":9},"c":2}'
+            output: ['1', '2']
+          - program: '(.a, .c)'
+            input: '{"a":1,"c":2}'
+            output: ['1', '2']
+          - program: '[.a, .c]'
+            input: '{"a":1,"c":2}'
+            output: ['[1,2]']
 
   - title: Types and Values
     body: |
