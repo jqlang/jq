@@ -1381,8 +1381,8 @@ static jv f_halt(jq_state *jq, jv input) {
 
 static jv f_halt_error(jq_state *jq, jv input, jv a) {
   if (jv_get_kind(a) != JV_KIND_NUMBER) {
-    jv_free(a);
-    return type_error(input, "halt_error/1: number required");
+    jv_free(input);
+    return type_error(a, "halt_error/1: number required");
   }
   jq_halt(jq, a, input);
   return jv_true();
