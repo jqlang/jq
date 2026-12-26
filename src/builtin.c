@@ -1257,6 +1257,47 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
 }
 #endif /* HAVE_LIBONIG */
 
+// Skips n codepoints of a valid UTF-8 string, stopping at end.
+static const char *skip_codepoints(const char *s, const char *end, double n) {
+  for (; n > 0 && s < end; n--)
+    s += jvp_utf8_decode_length(*s);
+  return s;
+}
+
+// Returns the substrings of input before, between and after the matches, which
+// are in the order _match_impl returns them. Offsets are counted from the end
+// of the previous match, as slicing would count each of them from the start.
+static jv f_split_matches(jq_state *jq, jv input, jv matches) {
+  if (jv_get_kind(input) != JV_KIND_STRING || jv_get_kind(matches) != JV_KIND_ARRAY)
+    return ret_error2(input, matches, jv_string("_split_matches requires a string and an array"));
+  const char *cur = jv_string_value(input);
+  const char *end = cur + jv_string_length_bytes(jv_copy(input));
+  double cur_idx = 0;
+  jv result = jv_array();
+  jv_array_foreach(matches, i, match) {
+    jv offset = jv_get(jv_copy(match), jv_string("offset"));
+    jv length = jv_get(match, jv_string("length"));
+    if (jv_get_kind(offset) != JV_KIND_NUMBER || jv_get_kind(length) != JV_KIND_NUMBER) {
+      jv_free(offset);
+      jv_free(length);
+      jv_free(result);
+      return ret_error2(input, matches, jv_string("_split_matches requires an offset and a length"));
+    }
+    double idx = jv_number_value(offset);
+    double len = jv_number_value(length);
+    jv_free(offset);
+    jv_free(length);
+    const char *beg = skip_codepoints(cur, end, idx - cur_idx);
+    result = jv_array_append(result, jv_string_sized(cur, beg - cur));
+    cur = skip_codepoints(beg, end, len);
+    cur_idx = idx + len;
+  }
+  result = jv_array_append(result, jv_string_sized(cur, end - cur));
+  jv_free(input);
+  jv_free(matches);
+  return result;
+}
+
 static jv minmax_by(jv values, jv keys, int is_min) {
   if (jv_get_kind(values) != JV_KIND_ARRAY)
     return type_error2(values, keys, "cannot be iterated over");
@@ -2254,6 +2295,7 @@ BINOPS
   CFUNC(f_get_prog_origin, "get_prog_origin", 1),
   CFUNC(f_get_jq_origin, "get_jq_origin", 1),
   CFUNC(f_match, "_match_impl", 4),
+  CFUNC(f_split_matches, "_split_matches", 2),
   CFUNC(f_modulemeta, "modulemeta", 1),
   CFUNC(f_input, "input", 1),
   CFUNC(f_debug, "debug", 1),
