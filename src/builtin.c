@@ -19,6 +19,7 @@
 # endif
 #endif
 #include <sys/time.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <stddef.h>
 #include <assert.h>
@@ -1745,7 +1746,36 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
 
   const char *input = jv_string_value(a);
   const char *fmt = jv_string_value(b);
-  const char *end = strptime(input, fmt, &tm);
+  const char *end = NULL;
+  if (strcmp(fmt, "%s") == 0) {
+    char *ep = NULL;
+    errno = 0;
+    long long secs = strtoll(input, &ep, 10);
+    if (ep != input && errno == 0 && (*ep == '\0' || isspace((unsigned char)*ep))) {
+      time_t t = (time_t)secs;
+      struct tm *gt = NULL;
+#ifdef WIN32
+      gt = gmtime_s(&tm, &t) == 0 ? &tm : NULL;
+#elif defined(HAVE_GMTIME_R)
+      gt = gmtime_r(&t, &tm);
+#else
+      gt = gmtime(&t);
+      if (gt != NULL)
+        tm = *gt;
+#endif
+      if (gt != NULL) {
+        end = ep;
+        jv_free(b);
+        jv r = tm2jv(&tm, 0);
+        if (*end != '\0')
+          r = jv_array_append(r, jv_string(end));
+        jv_free(a);
+        return r;
+      }
+    }
+    return ret_error2(a, b, jv_string_fmt("date \"%s\" does not match format \"%s\"", input, fmt));
+  }
+  end = strptime(input, fmt, &tm);
   if (end == NULL || (*end != '\0' && !isspace((unsigned char)*end))) {
     return ret_error2(a, b, jv_string_fmt("date \"%s\" does not match format \"%s\"", input, fmt));
   }
@@ -2032,6 +2062,32 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
   struct tm tm;
   if (!jv2tm(a, &tm, 0))
     return ret_error(b, jv_string("strftime/1 requires parsed datetime inputs"));
+
+  /* Replace unescaped %s with UTC epoch seconds using my_mktime(&tm),
+   * because libc strftime() interprets tm as local time for %s. */
+  const char *raw_fmt = jv_string_value(b);
+  if (strstr(raw_fmt, "%s") != NULL) {
+    struct tm tm_copy = tm;
+    time_t epoch = my_mktime(&tm_copy);
+    if (!(epoch == (time_t)-1 && tm_copy.tm_wday == -1)) {
+      jv out = jv_string("");
+      const char *p = raw_fmt;
+      while (*p != '\0') {
+        if (p[0] == '%' && p[1] == '%') {
+          out = jv_string_append_buf(out, "%%", 2);
+          p += 2;
+        } else if (p[0] == '%' && p[1] == 's') {
+          out = jv_string_concat(out, jv_string_fmt("%lld", (long long)epoch));
+          p += 2;
+        } else {
+          out = jv_string_append_buf(out, p, 1);
+          p++;
+        }
+      }
+      jv_free(b);
+      b = out;
+    }
+  }
 
   /* Prepend a character so that strftime() returning 0 means the result
    * did not fit, even if the format expands to nothing; it is trimmed below. */
