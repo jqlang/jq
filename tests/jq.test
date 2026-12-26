@@ -2732,6 +2732,27 @@ true
 "Invalid numeric literal at EOF at line 1, column 8 (while parsing 'NaN10000')"
 "Invalid numeric literal at EOF at line 1, column 9 (while parsing 'NaN100000')"
 
+# Numeric literals require at least one digit after the decimal point (#2414)
+.[] | try fromjson catch .
+["23.","0.","-1.","-0.","00.","23.e1","23.E+5","23.E-1","23.e","[23.,1]","{\"a\":23.}","23..5","1.2.",".","23.0","-0.0","1.05e-19"]
+"Invalid numeric literal at EOF at line 1, column 3 (while parsing '23.')"
+"Invalid numeric literal at EOF at line 1, column 2 (while parsing '0.')"
+"Invalid numeric literal at EOF at line 1, column 3 (while parsing '-1.')"
+"Invalid numeric literal at EOF at line 1, column 3 (while parsing '-0.')"
+"Invalid numeric literal at EOF at line 1, column 3 (while parsing '00.')"
+"Invalid numeric literal at EOF at line 1, column 5 (while parsing '23.e1')"
+"Invalid numeric literal at EOF at line 1, column 6 (while parsing '23.E+5')"
+"Invalid numeric literal at EOF at line 1, column 6 (while parsing '23.E-1')"
+"Invalid numeric literal at EOF at line 1, column 4 (while parsing '23.e')"
+"Invalid numeric literal at line 1, column 5 (while parsing '[23.,1]')"
+"Invalid numeric literal at line 1, column 9 (while parsing '{\"a\":23.}')"
+"Invalid numeric literal at EOF at line 1, column 5 (while parsing '23..5')"
+"Invalid numeric literal at EOF at line 1, column 4 (while parsing '1.2.')"
+"Invalid numeric literal at EOF at line 1, column 1 (while parsing '.')"
+23.0
+-0.0
+1.05e-19
+
 # calling input/0, or debug/0 in a test doesn't crash jq
 
 try input catch .

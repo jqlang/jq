@@ -277,6 +277,33 @@ if printf '\000' | $JQ '.' > $d/out 2>&1; then
 fi
 cmp $d/out $d/expected
 
+# Regression test for #2414: numeric literals without digits after '.' must fail
+# across CLI, --stream, and --seq input modes.
+cat > $d/expected <<EOF
+jq: parse error: Invalid numeric literal at line 2, column 0
+EOF
+if printf '23.\n' | $JQ '.' > $d/out 2>&1; then
+  printf 'Error expected but jq exited successfully\n' 1>&2
+  exit 2
+fi
+cmp $d/out $d/expected
+cat > $d/expected <<EOF
+jq: parse error: Invalid numeric literal at EOF at line 1, column 3
+EOF
+if printf '23.' | $JQ --stream '.' > $d/out 2>&1; then
+  printf 'Error expected but jq exited successfully\n' 1>&2
+  exit 2
+fi
+cmp $d/out $d/expected
+cat > $d/expected <<EOF
+jq: ignoring parse error: Invalid numeric literal at line 2, column 0 (need RS to resync)
+EOF
+if printf '\03623.\n' | $JQ -e --seq '.' > $d/out 2>&1; then
+  printf 'Error expected but jq exited successfully\n' 1>&2
+  exit 2
+fi
+cmp $d/out $d/expected
+
 ## Test --exit-status
 data='{"i": 1}\n{"i": 2}\n{"i": 3}\n'
 printf "$data" | $JQ --exit-status 'select(.i==1)' > /dev/null 2>&1
