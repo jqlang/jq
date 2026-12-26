@@ -1218,6 +1218,30 @@ path({meta: {key: "a"}} as {meta: {$key}} | .[$key])
 {"a": 1}
 [["a"], ["a"]]
 
+path(foreach ({"k": "a"}) as {$k} (.; .[$k]; .))
+{"a": 1, "b": 2}
+["a"]
+
+[path(foreach ({"k": "a"}, {"k": "b"}) as {$k} (.; .))]
+{"a": 1, "b": 2}
+[[], []]
+
+[path(foreach ({"k": "a"}) as {$k} ?// [$k] (.; .[$k]; .)), path(foreach (["a"]) as {$k} ?// [$k] (.; .[$k]; .))]
+{"a": 1}
+[["a"], ["a"]]
+
+[del(foreach ({"k": "a"}) as {$k} (.; .[$k]; .)), (foreach ({"k": "a"}) as {$k} (.; .[$k]; .) |= . + 10)]
+{"a": 1, "b": 2}
+[{"b": 2}, {"a": 11, "b": 2}]
+
+[try path(foreach .a as {$k} (null; .; $k)) catch ., try del(foreach .a as {$k} (null; .; $k)) catch .]
+{"a": {"k": "x"}, "x": 42}
+["Invalid path expression with result \"x\"", "Invalid path expression with result \"x\""]
+
+path(foreach .a as $k (null; .; $k.k))
+{"a": {"k": "x"}, "x": 42}
+["a", "k"]
+
 try path(.a | map(select(.b == 0))) catch .
 {"a":[{"b":0}]}
 "Invalid path expression with result [{\"b\":0}]"
