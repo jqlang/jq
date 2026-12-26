@@ -277,6 +277,16 @@ if printf '\000' | $JQ '.' > $d/out 2>&1; then
 fi
 cmp $d/out $d/expected
 
+# Without --seq, an RS outside of a string suggests using the option (#3156)
+cat > $d/expected <<EOF
+jq: parse error: Unexpected record separator (RS); use --seq for JSON text sequences at line 2, column 1
+EOF
+if printf '{"a":1}\n\036{"b":2}\n' | $JQ . > /dev/null 2> $d/out; then
+  printf 'Error expected but jq exited successfully\n' 1>&2
+  exit 2
+fi
+cmp $d/out $d/expected
+
 ## Test --exit-status
 data='{"i": 1}\n{"i": 2}\n{"i": 3}\n'
 printf "$data" | $JQ --exit-status 'select(.i==1)' > /dev/null 2>&1

@@ -2899,6 +2899,12 @@ try fromjson catch .
 "{'a': 123}"
 "Invalid string literal; expected \", but got ' at line 1, column 5 (while parsing '{'a': 123}')"
 
+# RS outside of a string suggests --seq #3156
+
+try fromjson catch .
+"[1\u001e]"
+"Unexpected record separator (RS); use --seq for JSON text sequences at line 1, column 3 (while parsing '[1\u001e]')"
+
 # ltrimstr/1 rtrimstr/1 don't leak on invalid input #2977
 
 try ltrimstr(1) catch "x", try rtrimstr(1) catch "x" | "ok"
