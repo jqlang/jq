@@ -2107,6 +2107,7 @@ static int jvp_equal(jv a, jv b, int depth) {
   } else if (JVP_IS_ALLOCATED(a) &&
              JVP_IS_ALLOCATED(b) &&
              a.kind_flags == b.kind_flags &&
+             a.offset == b.offset &&
              a.size == b.size &&
              a.u.ptr == b.u.ptr) {
     r = 1;
