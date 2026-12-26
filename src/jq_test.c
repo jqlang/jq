@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include <stdlib.h>
 #ifdef HAVE_PTHREAD
 #include <pthread.h>
@@ -739,6 +740,22 @@ static void jv_test(void) {
     assert(jv_string_length_bytes(jv_copy(str)) == sizeof(big) - 1);
     assert(!strcmp(big, jv_string_value(str)));
     jv_free(str);
+
+    jv codepoints = jv_array();
+    codepoints = jv_array_append(codepoints, jv_number(-0.5));
+    codepoints = jv_array_append(codepoints, jv_number(-1e100));
+    codepoints = jv_array_append(codepoints, jv_number(1e100));
+    codepoints = jv_array_append(codepoints, jv_number(INFINITY));
+    codepoints = jv_array_append(codepoints, jv_number(-INFINITY));
+    codepoints = jv_array_append(codepoints, jv_number(NAN));
+    codepoints = jv_array_append(codepoints, jv_number(-0.0));
+    codepoints = jv_array_append(codepoints, jv_number(0xD800));
+    codepoints = jv_array_append(codepoints, jv_number(1114111.9));
+    codepoints = jv_array_append(codepoints, jv_number(1114112.0));
+    jv imploded = jv_string_implode(codepoints);
+    jv exploded = jv_string_explode(imploded);
+    jv expected = jv_parse("[65533,65533,65533,65533,65533,65533,0,65533,1114111,65533]");
+    assert(jv_equal(exploded, expected));
   }
 
   /// Objects
