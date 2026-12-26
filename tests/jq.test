@@ -434,6 +434,23 @@ null
 0
 []
 
+[path(last(.a[], .b[])), path(last(.a, .b) | .[0]), path(last(empty))]
+{"a":[1,2],"b":[3]}
+[["b",0],["b",0]]
+
+(last(.[] | select(. < 3)) |= . * 10), del(last(.[]))
+[1,2,3]
+[1,20,3]
+[1,2]
+
+last(.a) |= 1
+null
+{"a":1}
+
+try path(last(.a | length)) catch .
+{"a":[1,2]}
+"Invalid path expression with result 2"
+
 [nth(0,5,9,10,15; range(.)), try nth(-1; range(.)) catch .]
 10
 [0,5,9,"nth doesn't support negative indices"]

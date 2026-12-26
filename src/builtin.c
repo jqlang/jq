@@ -2286,6 +2286,9 @@ BINOPS
 static block gen_last_1(void) {
   block last_var = gen_op_var_fresh(STOREV, "last");
   block is_empty_var = gen_op_var_fresh(STOREV, "is_empty");
+  // Backtracking for the next value of g discards the path to the last one,
+  // so save the path as well for last(g) to be a path expression.
+  block path_var = gen_op_var_fresh(SAVE_PATH, "last_path");
   block init = BLOCK(gen_op_simple(DUP),
                      gen_const(jv_null()),
                      last_var,
@@ -2295,6 +2298,7 @@ static block gen_last_1(void) {
   block call_arg = BLOCK(gen_call("arg", gen_noop()),
                          gen_op_simple(DUP),
                          gen_op_bound(STOREV, last_var),
+                         path_var,
                          gen_const(jv_false()),
                          gen_op_bound(STOREV, is_empty_var),
                          gen_op_simple(BACKTRACK));
@@ -2305,7 +2309,8 @@ static block gen_last_1(void) {
                BLOCK(gen_op_bound(LOADVN, is_empty_var),
                      gen_op_target(JUMP_F, if_empty),
                      if_empty,
-                     gen_op_bound(LOADVN, last_var)));
+                     gen_op_bound(LOADVN, last_var),
+                     gen_op_bound(RESTORE_PATH, path_var)));
 }
 
 static block gen_range(block start, block end, block step) {
