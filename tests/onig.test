@@ -264,3 +264,29 @@ sub("(?<x>.)"; "\(.x)!")
 "abAABBabA"
 ["a","AA","a","A"]
 
+
+# compiled regexes are reused, but only for the same regex and flags
+[range(3) | (null, "i", "x", "ix") as $flags | "a b ab A b Ab" | match("A b"; $flags).offset]
+null
+[7,0,11,4,7,0,11,4,7,0,11,4]
+
+[range(3) | (null, "n", "l") as $flags | "abbb" | match("b|bb|c*"; $flags).string]
+null
+["","b","bb","","b","bb","","b","bb"]
+
+[range(3) | "a\u0000b" | test("a\u0000b", "a\u0000c", "a")]
+null
+[true,false,true,true,false,true,true,false,true]
+
+# on little-endian, these two strings have the same hash whatever the seed
+["b _&nsv4", "\n\u007f>1ns'p"] as [$a, $b] | [range(3) | $a | test($a, $b)]
+null
+[true,false,true,false,true,false]
+
+[range(3) | "a" | test("a"), (try test("(") catch .)]
+null
+[true,"Regex failure: end pattern with unmatched parenthesis",true,"Regex failure: end pattern with unmatched parenthesis",true,"Regex failure: end pattern with unmatched parenthesis"]
+
+[range(40) as $i | range(3) | "<\($i + .)>" | sub("<\(.[1:-1])>"; "\($i)") | tonumber] == [range(40) as $i | range(3) | $i]
+null
+true

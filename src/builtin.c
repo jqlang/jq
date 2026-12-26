@@ -1078,13 +1078,88 @@ static unsigned long f_match_index(const char *s, int pos, int *cur,
   return *cur_idx;
 }
 
+// Compiled regexes, kept in jq_state so that a filter that runs on many inputs
+// does not compile the same regex again for each of them. A regex is only kept
+// from its second use on, as one that comes from the input may be used just once.
+#define REGEX_CACHE_SIZE 16
+
+struct regex_cache {
+  unsigned keys[REGEX_CACHE_SIZE]; // hash ^ options, not in entries for speed
+  struct regex_cache_entry {
+    OnigOptionType options;
+    regex_t *reg; // NULL until the second use
+    jv pattern;
+  } entries[REGEX_CACHE_SIZE];
+  int next; // the entry to replace next
+};
+
+void regex_cache_free(struct regex_cache *cache) {
+  if (cache == NULL)
+    return;
+  for (int i = 0; i < REGEX_CACHE_SIZE; i++) {
+    onig_free(cache->entries[i].reg);
+    jv_free(cache->entries[i].pattern);
+  }
+  jv_mem_free(cache);
+}
+
+// Like onig_new(), but the caller must not free the regex if *cached is set, as
+// it belongs to the cache then, until the next call. Does not consume pattern.
+static int regex_cache_get(jq_state *jq, regex_t **reg, int *cached, jv pattern,
+    OnigOptionType options, OnigErrorInfo *einfo) {
+  struct regex_cache **cachep = _jq_regex_cache(jq);
+  if (*cachep == NULL)
+    *cachep = jv_mem_calloc(1, sizeof(struct regex_cache));
+  struct regex_cache *cache = *cachep;
+
+  unsigned key = jv_string_hash(jv_copy(pattern)) ^ options;
+  int i = 0;
+  while (i < REGEX_CACHE_SIZE && cache->keys[i] != key)
+    i++;
+  struct regex_cache_entry *e = i < REGEX_CACHE_SIZE ? &cache->entries[i] : NULL;
+  if (e && e->reg && e->options == options &&
+      jv_equal(jv_copy(e->pattern), jv_copy(pattern))) {
+    *reg = e->reg;
+    *cached = 1;
+    return ONIG_NORMAL;
+  }
+
+  const char *str = jv_string_value(pattern);
+  int len = jv_string_length_bytes(jv_copy(pattern));
+  int onigret = onig_new(reg, (const UChar*)str, (const UChar*)(str + len),
+      options, ONIG_ENCODING_UTF8, ONIG_SYNTAX_PERL_NG, einfo);
+  if (onigret != ONIG_NORMAL)
+    return onigret;
+
+  if (e && e->reg == NULL) {
+    // Not jv_copy(pattern), as the string may be part of an input that the
+    // user of libjq passes on to another thread.
+    e->pattern = jv_string_sized(str, len);
+    e->options = options;
+    e->reg = *reg;
+    *cached = 1;
+    return ONIG_NORMAL;
+  }
+
+  *cached = 0;
+  e = &cache->entries[cache->next];
+  cache->keys[cache->next] = key;
+  cache->next = (cache->next + 1) % REGEX_CACHE_SIZE;
+  onig_free(e->reg);
+  e->reg = NULL;
+  jv_free(e->pattern);
+  e->pattern = jv_null();
+  return ONIG_NORMAL;
+}
+
 static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
   int test = jv_equal(testmode, jv_true());
   jv result;
   int onigret;
   int global = 0;
   regex_t *reg;
-  OnigErrorInfo einfo;
+  int cached;
+  OnigErrorInfo einfo = {0}; // not set when a compiled regex is reused
   OnigRegion* region;
 
   if (jv_get_kind(input) != JV_KIND_STRING) {
@@ -1147,9 +1222,7 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
 
   jv_free(modifiers);
 
-  onigret = onig_new(&reg, (const UChar*)jv_string_value(regex),
-      (const UChar*)(jv_string_value(regex) + jv_string_length_bytes(jv_copy(regex))),
-      options, ONIG_ENCODING_UTF8, ONIG_SYNTAX_PERL_NG, &einfo);
+  onigret = regex_cache_get(jq, &reg, &cached, regex, options, &einfo);
   if (onigret != ONIG_NORMAL) {
     UChar ebuf[ONIG_MAX_ERROR_MESSAGE_LEN];
     onig_error_code_to_str(ebuf, onigret, &einfo);
@@ -1242,12 +1315,16 @@ static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
   } while (global && start <= end);
   onig_region_free(region,1);
   region = NULL;
-  onig_free(reg);
+  if (!cached)
+    onig_free(reg);
   jv_free(input);
   jv_free(regex);
   return result;
 }
 #else /* !HAVE_LIBONIG */
+void regex_cache_free(struct regex_cache *cache) {
+}
+
 static jv f_match(jq_state *jq, jv input, jv regex, jv modifiers, jv testmode) {
   jv_free(input);
   jv_free(regex);
