@@ -13,6 +13,7 @@
 tags
 
 jq
+builtin_gen
 !tests/modules/lib/jq/
 jq.1
 
