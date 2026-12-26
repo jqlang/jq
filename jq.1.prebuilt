@@ -2545,13 +2545,13 @@ The \fBlocaltime\fR builtin works like the \fBgmtime\fR builtin, but using the l
 The \fBmktime\fR builtin consumes "broken down time" representations of time output by \fBgmtime\fR and \fBstrptime\fR\.
 .
 .P
-The \fBstrptime(fmt)\fR builtin parses input strings matching the \fBfmt\fR argument\. The output is in the "broken down time" representation consumed by \fBmktime\fR and output by \fBgmtime\fR\.
+The \fBstrptime(fmt)\fR builtin parses input strings matching the \fBfmt\fR argument\. The output is in the "broken down time" representation consumed by \fBmktime\fR and output by \fBgmtime\fR\. In addition to the specifiers of the C library, \fB%f\fR parses the digits of a fraction of a second, down to nanoseconds\. The fraction is part of the seconds in the output, and \fBmktime\fR ignores it\.
 .
 .P
 The \fBstrftime(fmt)\fR builtin formats a time (GMT) with the given format\. The \fBstrflocaltime\fR does the same, but using the local timezone setting\.
 .
 .P
-The format strings for \fBstrptime\fR and \fBstrftime\fR are described in typical C library documentation\. \fB"%Y\-%m\-%dT%H:%M:%SZ"\fR is the format that \fBtodateiso8601\fR produces; it is only one of the ISO 8601 representations that \fBfromdateiso8601\fR accepts, and \fBstrptime\fR cannot parse the others \-\- there is no portable format specifier for week dates or for fractional seconds\.
+The format strings for \fBstrptime\fR and \fBstrftime\fR are described in typical C library documentation\. \fB"%Y\-%m\-%dT%H:%M:%SZ"\fR is the format that \fBtodateiso8601\fR produces; it is only one of the ISO 8601 representations that \fBfromdateiso8601\fR accepts, and \fBstrptime\fR cannot parse all of the others \-\- there is no portable format specifier for week dates\.
 .
 .P
 jq may not support some or all of this date functionality on some systems\. In particular, the \fB%u\fR and \fB%j\fR specifiers for \fBstrptime(fmt)\fR are not supported on macOS\.
@@ -2583,6 +2583,10 @@ jq \'map(fromdateiso8601)\'
 jq \'strptime("%Y\-%m\-%dT%H:%M:%SZ")\'
    "2015\-03\-05T23:51:47Z"
 => [2015,2,5,23,51,47,4,63]
+
+jq \'strptime("%Y\-%m\-%dT%H:%M:%S\.%fZ")\'
+   "2015\-03\-05T23:51:47\.487Z"
+=> [2015,2,5,23,51,47\.487,4,63]
 
 jq \'strptime("%Y\-%m\-%dT%H:%M:%SZ")|mktime\'
    "2015\-03\-05T23:51:47Z"

@@ -2112,6 +2112,36 @@ try strflocaltime("%c" * 10) catch .
 "2015-03-05T23:51:47Z"
 [[2015,2,5,23,51,47,4,63],1425599507]
 
+# %f is a fraction of a second, of any number of digits
+.[] | strptime("%Y-%m-%dT%H:%M:%S.%fZ")
+["2015-03-05T23:51:47.487Z","2015-03-05T23:51:47.5Z","2015-03-05T23:51:47.000Z","2015-03-05T23:51:59.123456789Z","2015-03-05T23:51:59.99999999999999999999Z"]
+[2015,2,5,23,51,47.487,4,63]
+[2015,2,5,23,51,47.5,4,63]
+[2015,2,5,23,51,47,4,63]
+[2015,2,5,23,51,59.123456789,4,63]
+[2015,2,5,23,51,59.999999999,4,63]
+
+# %f between fields that depend on each other, and before the date
+[("03/05/2015 11:51:47.25 PM" | strptime("%m/%d/%Y %I:%M:%S.%f %p")), ("47,25 51:23 05.03.2015" | strptime("%S,%f %M:%H %d.%m.%Y"))]
+null
+[[2015,2,5,23,51,47.25,4,63],[2015,2,5,23,51,47.25,4,63]]
+
+"2015-03-05T23:51:47.25 UTC" | strptime("%Y-%m-%dT%H:%M:%S.%f")
+null
+[2015,2,5,23,51,47.25,4,63," UTC"]
+
+"2015-03-05 100%f" | strptime("%Y-%m-%d 100%%f")
+null
+[2015,2,5,0,0,0,4,63]
+
+.[] | try strptime("%H:%M:%S.%fZ") catch .
+["23:51:47Z","23:51:47.Z","23:51:47.4","x23:51:47.4Z","23:51:47. 4Z"]
+"date \"23:51:47Z\" does not match format \"%H:%M:%S.%fZ\""
+"date \"23:51:47.Z\" does not match format \"%H:%M:%S.%fZ\""
+"date \"23:51:47.4\" does not match format \"%H:%M:%S.%fZ\""
+"date \"x23:51:47.4Z\" does not match format \"%H:%M:%S.%fZ\""
+"date \"23:51:47. 4Z\" does not match format \"%H:%M:%S.%fZ\""
+
 # a format without a day of the month gives the first of the month
 [("2024-06" | strptime("%Y-%m")), ("2024" | strptime("%Y")) | ., todate]
 null

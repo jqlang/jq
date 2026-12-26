@@ -1726,6 +1726,41 @@ static void set_tm_yday(struct tm *tm) {
   tm->tm_yday = yday;
 }
 
+/*
+ * strptime() with the addition of %f, the digits of a fraction of a second.
+ *
+ * The digits take the place of %f in the format, so that strptime() still
+ * parses the input in one go. Two calls, for what is before and after %f,
+ * would separate fields that depend on each other, such as %I and %p.
+ */
+static const char *strptime_nsecs(const char *input, const char *fmt,
+                                  struct tm *tm, int *nsecs) {
+  *nsecs = 0;
+  const char *p = strchr(fmt, '%');
+  while (p != NULL && p[1] != '\0' && p[1] != 'f')
+    p = strchr(p + 2, '%');
+  if (p == NULL || p[1] == '\0')
+    return strptime(input, fmt, tm);
+
+  /* This call is only for finding the digits. */
+  struct tm unused = *tm;
+  jv f = jv_string_sized(fmt, p - fmt);
+  const char *digits = strptime(input, jv_string_value(f), &unused);
+  size_t len = digits != NULL ? strspn(digits, "0123456789") : 0;
+  const char *end = NULL;
+  if (len > 0) {
+    for (size_t i = 0; i < 9; i++)
+      *nsecs = *nsecs * 10 + (i < len ? digits[i] - '0' : 0);
+    f = jv_string_append_buf(f, digits, len);
+    if (jv_is_valid(f))
+      f = jv_string_append_str(f, p + 2);
+    if (jv_is_valid(f))
+      end = strptime(input, jv_string_value(f), tm);
+  }
+  jv_free(f);
+  return end;
+}
+
 static jv f_strptime(jq_state *jq, jv a, jv b) {
   if (jv_get_kind(a) != JV_KIND_STRING || jv_get_kind(b) != JV_KIND_STRING) {
     return ret_error2(a, b, jv_string("strptime/1 requires string inputs and arguments"));
@@ -1739,7 +1774,8 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
 
   const char *input = jv_string_value(a);
   const char *fmt = jv_string_value(b);
-  const char *end = strptime(input, fmt, &tm);
+  int nsecs;
+  const char *end = strptime_nsecs(input, fmt, &tm, &nsecs);
   if (end == NULL || (*end != '\0' && !isspace((unsigned char)*end))) {
     return ret_error2(a, b, jv_string_fmt("date \"%s\" does not match format \"%s\"", input, fmt));
   }
@@ -1775,6 +1811,8 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
     set_tm_yday(&tm);
 #endif
   jv r = tm2jv(&tm, 0);
+  if (nsecs != 0)
+    r = jv_array_set(r, 5, jv_number((tm.tm_sec * 1e9 + nsecs) / 1e9));
   if (*end != '\0')
     r = jv_array_append(r, jv_string(end));
   jv_free(a); // must come after `*end` because `end` is a pointer into `a`'s string
