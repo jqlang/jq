@@ -1203,9 +1203,9 @@ sections:
       - title: "`select(boolean_expression)`"
         body: |
 
-          The function `select(f)` produces its input unchanged if
-          `f` returns true for that input, and produces no output
-          otherwise.
+          For each result of `f` that is neither `false` nor `null`,
+          `select(f)` outputs its input unchanged. If `f` produces no
+          such results, `select(f)` produces no output.
 
           It's useful for filtering lists: `[1,2,3] | map(select(. >= 2))`
           will give you `[2,3]`.
@@ -1217,6 +1217,9 @@ sections:
           - program: '.[] | select(.id == "second")'
             input: '[{"id": "first", "val": 1}, {"id": "second", "val": 2}]'
             output: ['{"id": "second", "val": 2}']
+          - program: 'select(.[])'
+            input: '[0, false, null, 1]'
+            output: ['[0, false, null, 1]', '[0, false, null, 1]']
 
 
       - title: "`arrays`, `objects`, `iterables`, `booleans`, `numbers`, `normals`, `finites`, `strings`, `nulls`, `values`, `scalars`"

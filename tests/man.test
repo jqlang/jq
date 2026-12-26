@@ -321,6 +321,11 @@ map(select(. >= 2))
 [{"id": "first", "val": 1}, {"id": "second", "val": 2}]
 {"id": "second", "val": 2}
 
+select(.[])
+[0, false, null, 1]
+[0, false, null, 1]
+[0, false, null, 1]
+
 .[]|numbers
 [[],{},1,"foo",null,true,false]
 1
