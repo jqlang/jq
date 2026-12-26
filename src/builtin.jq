@@ -44,11 +44,16 @@ def from_entries: add(.[] | { (.key // .Key // .name // .Name):
 def with_entries(f): to_entries | map(f) | from_entries;
 def reverse: [.[range(length-1;-1;-1)]];
 def indices($i): if type == "array" and ($i|type) == "array" then .[$i]
-  elif type == "array" then .[[$i]]
-  elif type == "string" and ($i|type) == "string" then _strindices($i)
-  else .[$i] end;
-def index($i):   indices($i) | .[0];       # TODO: optimize
-def rindex($i):  indices($i) | .[-1:][0];  # TODO: optimize
+    elif type == "array" then .[[$i]]
+    elif type == "string" and ($i|type) == "string" then _strindices($i)
+    else .[$i] end;
+def _index($i; string_search; select_match):
+    if type == "array" and ($i|type) == "array" then .[$i] | select_match
+    elif type == "array" then .[[$i]] | select_match
+    elif type == "string" and ($i|type) == "string" then string_search
+    else .[$i] | select_match end;
+def index($i): _index($i; _strindex($i; false); .[0]);
+def rindex($i): _index($i; _strindex($i; true); .[-1:][0]);
 def paths: path(recurse)|select(length > 0);
 def paths(node_filter): path(recurse|select(node_filter))|select(length > 0);
 def isfinite: type == "number" and (isinfinite | not) and (isnan | not);
