@@ -846,6 +846,10 @@ static int jvp_array_offset(jv a) {
   return a.offset;
 }
 
+static int jvp_array_max_index(jv a) {
+  return (INT_MAX >> 2) - jvp_array_offset(a);
+}
+
 static jv* jvp_array_read(jv a, int i) {
   assert(JVP_HAS_KIND(a, JV_KIND_ARRAY));
   if (i >= 0 && i < jvp_array_length(a)) {
@@ -1014,7 +1018,7 @@ jv jv_array_set(jv j, int idx, jv val) {
     jv_free(val);
     return jv_invalid_with_msg(jv_string("Out of bounds negative array index"));
   }
-  if (idx > (INT_MAX >> 2) - jvp_array_offset(j)) {
+  if (idx > jvp_array_max_index(j)) {
     jv_free(j);
     jv_free(val);
     return jv_invalid_with_msg(jv_string("Array index too large"));
@@ -1035,10 +1039,22 @@ jv jv_array_concat(jv a, jv b) {
   assert(JVP_HAS_KIND(a, JV_KIND_ARRAY));
   assert(JVP_HAS_KIND(b, JV_KIND_ARRAY));
 
-  // FIXME: could be faster
-  jv_array_foreach(b, i, elem) {
-    a = jv_array_append(a, elem);
-    if (!jv_is_valid(a)) break;
+  int alen = jvp_array_length(a);
+  int blen = jvp_array_length(b);
+  if (blen - 1 > jvp_array_max_index(a) - alen) {
+    // Growing a slice can reset its offset, changing the index limit.
+    jv_array_foreach(b, i, elem) {
+      a = jv_array_append(a, elem);
+      if (!jv_is_valid(a)) break;
+    }
+  } else if (blen > 0) {
+    // Grow once. jvp_array_write unshares a and fills the new slots with
+    // nulls, even if a and b are slices of the same array.
+    jv *last = jvp_array_write(&a, alen + blen - 1);
+    jv *dst = last - (blen - 1);
+    const jv *src = jvp_array_read(b, 0);
+    for (int i = 0; i < blen; i++)
+      dst[i] = jv_copy(src[i]);
   }
   jv_free(b);
   return a;

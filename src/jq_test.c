@@ -707,6 +707,24 @@ static void jv_test(void) {
   }
 
 
+  // Concatenating overlapping slices must leave the source intact.
+  {
+    jv a = jv_parse("[0,1,2,3,4]");
+    jv left = jv_array_slice(jv_copy(a), 1, 3);
+    jv right = jv_array_slice(jv_copy(a), 2, 5);
+    jv result = jv_array_concat(left, right);
+    assert(jv_equal(result, jv_parse("[1,2,2,3,4]")));
+    assert(jv_equal(a, jv_parse("[0,1,2,3,4]")));
+  }
+
+  // Reusing a slice must release the old elements past its logical end.
+  {
+    jv a = jv_parse("[0,1,{},[]]");
+    a = jv_array_slice(a, 1, 2);
+    a = jv_array_concat(a, jv_parse("[[2],{}]"));
+    assert(jv_equal(a, jv_parse("[1,[2],{}]")));
+  }
+
   /// Strings
   {
     assert(jv_equal(jv_string("foo"), jv_string_sized("foo", 3)));
