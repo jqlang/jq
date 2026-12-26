@@ -3519,7 +3519,8 @@ sections:
 
           Consumes a number as input and truncates the corresponding
           number of path elements from the left of the outputs of the
-          given streaming expression.
+          given streaming expression. Events with at most that many
+          path elements are dropped.
 
         examples:
           - program: 'truncate_stream([[0],"a"],[[1,0],"b"],[[1,0]],[[1]])'
@@ -3531,6 +3532,21 @@ sections:
 
           Outputs values corresponding to the stream expression's
           outputs.
+
+          To process a top-level array of nonempty objects one object at
+          a time, stream it from a file:
+
+              jq -nc --stream 'fromstream(1 | truncate_stream(inputs))' people.json
+
+          Given `[{"name":"Ada"},{"name":"Lin"}]`, this prints one object
+          per line. The `-n` option lets `inputs` read the first event as
+          well as the rest. The `1` removes the leading array index from
+          each remaining path, so `fromstream` reconstructs the objects
+          separately instead of rebuilding the entire array.
+
+          This shortcut skips scalar and empty-container array elements:
+          their paths contain only the array index, so truncation drops
+          those events.
 
         examples:
           - program: 'fromstream(1|truncate_stream([[0],"a"],[[1,0],"b"],[[1,0]],[[1]]))'
