@@ -1587,7 +1587,7 @@ static jv f_stderr(jq_state *jq, jv input) {
 }
 
 static jv tm2jv(struct tm *tm, double fsecs) {
-  return JV_ARRAY(jv_number(tm->tm_year + 1900),
+  return JV_ARRAY(jv_number((double)tm->tm_year + 1900),
                   jv_number(tm->tm_mon),
                   jv_number(tm->tm_mday),
                   jv_number(tm->tm_hour),
@@ -1676,12 +1676,16 @@ static void set_tm_wday(struct tm *tm) {
    * Tested against gmtime() for every date from 1600-01-01 through
    * 2400-12-31.
    */
-  int century = (1900 + tm->tm_year) / 100;
-  int year = (1900 + tm->tm_year) % 100;
-  if (tm->tm_mon < 2 && --year < 0) {
+  long long full_year = 1900LL + tm->tm_year;
+  if (tm->tm_mon < 2)
+    full_year--;
+  long long century = full_year / 100;
+  long long year = full_year % 100;
+  if (year < 0) {
     year += 100;
     century--;
   }
+  long long century_div4 = century >= 0 ? century / 4 : (century - 3) / 4;
   /*
    * The month value in the wday computation below is shifted so that
    * March is 1, April is 2, .., January is 11, and February is 12.
@@ -1689,8 +1693,8 @@ static void set_tm_wday(struct tm *tm) {
   int mon = tm->tm_mon - 1;
   if (mon < 1)
     mon += 12;
-  int wday =
-    (tm->tm_mday + (int)floor((2.6 * mon - 0.2)) + year + (int)floor(year / 4.0) + (int)floor(century / 4.0) - 2 * century) % 7;
+  long long wday =
+    ((long long)tm->tm_mday + (13 * mon - 1) / 5 + year + year / 4 + century_div4 - 2 * century) % 7;
   if (wday < 0)
     wday += 7;
 #if 0
@@ -1700,7 +1704,7 @@ static void set_tm_wday(struct tm *tm) {
    */
   assert(wday == tm->tm_wday || tm->tm_wday == 8);
 #endif
-  tm->tm_wday = wday;
+  tm->tm_wday = (int)wday;
 }
 /*
  * Compute and set tm_yday.
@@ -1709,17 +1713,16 @@ static void set_tm_wday(struct tm *tm) {
 static void set_tm_yday(struct tm *tm) {
   static const int d[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
   int mon = tm->tm_mon;
-  int year = 1900 + tm->tm_year;
+  long long year = 1900LL + tm->tm_year;
   int leap_day = 0;
   if (tm->tm_mon > 1 &&
       ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)))
     leap_day = 1;
 
   /* Bound check index into d[] */
+  mon %= 12;
   if (mon < 0)
     mon = -mon;
-  if (mon > 11)
-    mon %= 12;
 
   int yday = d[mon] + leap_day + tm->tm_mday - 1;
   assert(yday == tm->tm_yday || tm->tm_yday == 367);
