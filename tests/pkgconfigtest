@@ -1,0 +1,37 @@
+#!/bin/sh
+
+. "${0%/*}/setup" "$@"
+
+pkg_config=${PKG_CONFIG:-pkg-config}
+if ! test -f .libs/libjq.a || ! command -v "$pkg_config" >/dev/null 2>&1; then
+    echo "Skipping the static libjq link test (requires a static build and pkg-config)"
+    exit 0
+fi
+
+pcdir=$4$1
+libdir=$4$2
+includedir=$4$3
+test -f "$pcdir/libjq.pc"
+export PKG_CONFIG_PATH="$pcdir${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+if test -n "$4"; then
+    # The .pc file describes the final prefix. Keep the staging paths as
+    # separate compiler arguments so spaces survive pkg-config expansion.
+    flags=$("$pkg_config" --define-variable=libdir=. --define-variable=includedir=. --static --cflags --libs libjq)
+    set -- "-I$includedir" "-L$libdir"
+else
+    flags=$("$pkg_config" --static --cflags --libs libjq)
+    set --
+fi
+
+# Select the installed libjq archive even when a shared library is available.
+cp "$libdir/libjq.a" "$d/"
+cat > "$d/embed.c" <<'EOF'
+#include <jq.h>
+int main(void) {
+    jq_state *jq = jq_init();
+    jq_teardown(&jq);
+    return 0;
+}
+EOF
+# pkg-config escapes spaces in paths. Preserve them as single arguments.
+printf '%s\n' "$flags" | xargs $CC -L"$d" "$@" $CPPFLAGS $CFLAGS "$d/embed.c" $LDFLAGS -o "$d/embed"
