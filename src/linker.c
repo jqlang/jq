@@ -19,6 +19,7 @@
 #include "util.h"
 #include "compile.h"
 #include "jv_alloc.h"
+#include "linker.h"
 
 struct lib_entry {
   char *name;
@@ -32,6 +33,7 @@ struct lib_loading_state {
   struct lib_entry *entries;
   uint64_t ct;
   struct loading_lib *loading;
+  jv import_paths;
 };
 static int load_library(jq_state *jq, jv lib_path,
                         int is_data, int raw, int optional,
@@ -252,6 +254,15 @@ static jv default_search(jq_state *jq, jv value) {
   return value;
 }
 
+static void record_import_path(struct lib_loading_state *lib_state, jv name, jv path) {
+  jv previous = jv_object_get(jv_copy(lib_state->import_paths), jv_copy(name));
+  if (!jv_is_valid(previous))
+    lib_state->import_paths = jv_object_set(lib_state->import_paths, jv_copy(name), jv_copy(path));
+  else if (!jv_equal(jv_copy(previous), jv_copy(path)))
+    lib_state->import_paths = jv_object_set(lib_state->import_paths, jv_copy(name), jv_null());
+  jv_free(previous);
+}
+
 // XXX Split this into a util that takes a callback, and then...
 static int process_dependencies(jq_state *jq, jv jq_origin, jv lib_origin, block *src_block, struct lib_loading_state *lib_state) {
   jv deps = block_take_imports(src_block);
@@ -282,9 +293,10 @@ static int process_dependencies(jq_state *jq, jv jq_origin, jv lib_origin, block
     // dep is now freed; do not reuse
 
     // find_lib does a lot of work that could be cached...
-    jv resolved = find_lib(jq, relpath, search, is_data ? ".json" : ".jq", jv_copy(jq_origin), jv_copy(lib_origin));
+    jv resolved = find_lib(jq, jv_copy(relpath), search, is_data ? ".json" : ".jq", jv_copy(jq_origin), jv_copy(lib_origin));
     // XXX ...move the rest of this into a callback.
     if (!jv_is_valid(resolved)) {
+      jv_free(relpath);
       jv_free(as);
       if (optional) {
         jv_free(resolved);
@@ -316,20 +328,22 @@ static int process_dependencies(jq_state *jq, jv jq_origin, jv lib_origin, block
       }
 
       if (state_idx < lib_state->ct) { // Found
-        jv_free(resolved);
         // Bind the library to the program
         bk = block_bind_library(lib_state->entries[state_idx].def, bk, OP_IS_CALL_PSEUDO, as_str);
       } else { // Not found.   Add it to the table before binding.
         block dep_def_block = gen_noop();
-        nerrors += load_library(jq, resolved, is_data, raw, optional, as_str, &dep_def_block, lib_state);
-        // resolved has been freed
+        nerrors += load_library(jq, jv_copy(resolved), is_data, raw, optional, as_str, &dep_def_block, lib_state);
         if (nerrors == 0) {
           // Bind the library to the program
           bk = block_bind_library(dep_def_block, bk, OP_IS_CALL_PSEUDO, as_str);
         }
       }
+      if (state_idx < lib_state->ct && jv_string_value(relpath)[0] != '\0')
+        record_import_path(lib_state, relpath, resolved);
+      jv_free(resolved);
     }
 
+    jv_free(relpath);
     jv_free(as);
   }
   jv_free(lib_origin);
@@ -411,11 +425,20 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
   return nerrors;
 }
 
-// FIXME It'd be nice to have an option to search the same search path
-// as we do in process_dependencies.
 jv load_module_meta(jq_state *jq, jv mod_relpath) {
-  // We can't know the caller's origin; we could though, if it was passed in
-  jv lib_path = find_lib(jq, validate_relpath(mod_relpath), jq_get_lib_dirs(jq), ".jq", jq_get_jq_origin(jq), jv_null());
+  mod_relpath = validate_relpath(mod_relpath);
+  if (!jv_is_valid(mod_relpath))
+    return mod_relpath;
+  jv lib_path = get_imported_module_path(jq, jv_copy(mod_relpath));
+  if (jv_get_kind(lib_path) == JV_KIND_NULL) {
+    jv error = jv_invalid_with_msg(jv_string_fmt("module name is ambiguous: %s", jv_string_value(mod_relpath)));
+    jv_free(mod_relpath);
+    return error;
+  }
+  if (!jv_is_valid(lib_path))
+    lib_path = find_lib(jq, mod_relpath, jq_get_lib_dirs(jq), ".jq", jq_get_jq_origin(jq), jv_null());
+  else
+    jv_free(mod_relpath);
   if (!jv_is_valid(lib_path))
     return lib_path;
   jv meta = jv_null();
@@ -439,10 +462,9 @@ jv load_module_meta(jq_state *jq, jv mod_relpath) {
   return meta;
 }
 
-int load_program(jq_state *jq, struct locfile* src, block *out_block) {
+int load_program(jq_state *jq, struct locfile* src, block *out_block, jv *out_import_paths) {
   int nerrors = 0;
   block program;
-  struct lib_loading_state lib_state = {0,0,0};
   nerrors = jq_parse(src, &program);
   if (nerrors)
     return nerrors;
@@ -465,6 +487,7 @@ int load_program(jq_state *jq, struct locfile* src, block *out_block) {
     jv_free(home);
   }
 
+  struct lib_loading_state lib_state = {.import_paths = jv_object()};
   nerrors = process_dependencies(jq, jq_get_jq_origin(jq), jq_get_prog_origin(jq), &program, &lib_state);
   block libs = gen_noop();
   for (uint64_t i = 0; i < lib_state.ct; ++i) {
@@ -475,10 +498,13 @@ int load_program(jq_state *jq, struct locfile* src, block *out_block) {
       block_free(lib_state.entries[i].def);
   }
   free(lib_state.entries);
-  if (nerrors)
+  if (nerrors) {
+    jv_free(lib_state.import_paths);
     block_free(program);
-  else
+  } else {
+    *out_import_paths = lib_state.import_paths;
     *out_block = block_drop_unreferenced(block_join(libs, program));
+  }
 
   return nerrors;
 }
