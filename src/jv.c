@@ -1713,7 +1713,17 @@ static int jvp_object_rehash(jv *objectp) {
   int size = jvp_object_size(object);
   if (size > INT_MAX >> 2)
     return 0;
-  jv new_object = jvp_object_new(size * 2);
+  // Deleted keys keep their slots until now, so size the new table by the
+  // number of live keys instead of doubling the old one.
+  int live = 0;
+  for (int i=0; i<size; i++) {
+    if (jv_get_kind(jvp_object_get_slot(object, i)->string) != JV_KIND_NULL)
+      live++;
+  }
+  int new_size = 8;
+  while (new_size < live * 2)
+    new_size *= 2;
+  jv new_object = jvp_object_new(new_size);
   for (int i=0; i<size; i++) {
     struct object_slot* slot = jvp_object_get_slot(object, i);
     if (jv_get_kind(slot->string) == JV_KIND_NULL) continue;
