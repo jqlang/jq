@@ -733,6 +733,73 @@ sed -e 's|circular import of .*[/\\]|circular import of |' \
     -e 's|data file .*[/\\]|data file |' $d/out > $d/out2
 cmp $d/out2 $d/expected
 
+# Non-boolean "optional" metadata must not leak on missing or existing imports
+cat > $d/expected <<EOF
+jq: error: module not found: nonexist
+jq: 1 compile error
+EOF
+for opt in '[1,2,3]' '"yes"' '{"k":"v"}' '0'; do
+  EC=0
+  $VALGRIND $Q $JQ -L "$mods" -n "import \"nonexist\" as x {\"optional\": $opt}; ." > /dev/null 2> $d/out || EC=$?
+  if [ "$EC" -ne 3 ]; then
+    cat $d/out >&2
+    echo "Expected compile error (status 3) for optional=$opt, got $EC" 1>&2
+    exit 1
+  fi
+  cmp $d/out $d/expected
+done
+$VALGRIND $Q $JQ -L "$mods" -nr 'import "a" as a {"optional": [1,2,3]}; a::a' > $d/out
+if [ "$(cat $d/out)" != a ]; then
+  echo "Unexpected result for existing import with non-boolean optional metadata" 1>&2
+  exit 1
+fi
+$VALGRIND $Q $JQ -L "$mods" -nr 'include "a" {"optional": "yes"}; a' > $d/out
+if [ "$(cat $d/out)" != a ]; then
+  echo "Unexpected result for existing include with non-boolean optional metadata" 1>&2
+  exit 1
+fi
+
+# Rejecting a library with a main expression must free the parsed block without leaking
+printf 'def foo: "hello"; [1, 2, 3]\n' > $d/hasmain.jq
+cat > $d/expected <<EOF
+jq: error: jq: error: library should only have function definitions, not a main expression
+jq: 1 compile error
+EOF
+for prog in 'import "hasmain" as h; .' 'include "hasmain"; .'; do
+  EC=0
+  $VALGRIND $Q $JQ -L "$d" -n "$prog" > /dev/null 2> $d/out || EC=$?
+  if [ "$EC" -ne 3 ]; then
+    cat $d/out >&2
+    echo "Expected compile error (status 3) for '$prog', got $EC" 1>&2
+    exit 1
+  fi
+  cmp $d/out $d/expected
+done
+cat > $d/expected <<EOF
+jq: error: jq: error: library should only have function definitions, not a main expression
+jq: error: jq: error: library should only have function definitions, not a main expression
+jq: 2 compile errors
+EOF
+EC=0
+$VALGRIND $Q $JQ -L "$d" -n 'import "hasmain" as h; import "hasmain" as h2; .' > /dev/null 2> $d/out || EC=$?
+if [ "$EC" -ne 3 ]; then
+  cat $d/out >&2
+  echo "Expected compile error (status 3) for duplicate library-with-main import, got $EC" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
+EC=0
+$VALGRIND $Q $JQ -L "$d" -n '"hasmain" | modulemeta' > $d/out 2> $d/err || EC=$?
+if [ "$EC" -ne 0 ]; then
+  cat $d/err >&2
+  echo "Expected status 0 from modulemeta on library with main expression, got $EC" 1>&2
+  exit 1
+fi
+if [ "$(cat $d/out)" != null ]; then
+  echo "Expected null from modulemeta on library with main expression" 1>&2
+  exit 1
+fi
+
 ## Halt
 
 if ! $VALGRIND $Q $JQ -n halt; then
