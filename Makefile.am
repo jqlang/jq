@@ -243,7 +243,8 @@ EXTRA_DIST = $(DOC_FILES) $(man_MANS) $(TESTS) $(TEST_LOG_COMPILER)     \
         src/parser.h src/version.h src/builtin.jq scripts/version       \
         libjq.pc src/jq.rc src/jq.exe.manifest tests/long-paths.ps1     \
         tests/modules/a.jq tests/modules/b/b.jq tests/modules/c/c.jq    \
-        tests/modules/c/d.jq tests/modules/data.json                    \
+        tests/modules/c/d.jq tests/modules/c/sibling.jq                 \
+        tests/modules/data.json                                         \
         tests/modules/deep1.jq tests/modules/deep2a.jq                  \
         tests/modules/deep2b.jq tests/modules/deep3.jq                  \
         tests/modules/home1/.jq tests/modules/home2/.jq/g.jq            \

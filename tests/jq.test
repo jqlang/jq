@@ -2301,6 +2301,11 @@ import "deep2b" as b; import "deep2a" as a; b::f
 null
 [22,3,1]
 
+# "." in the default search path is the directory of the importing module
+import "c/sibling" as s; s::meh
+null
+"meh"
+
 %%FAIL
 module (.+1); 0
 jq: error: Module metadata must be constant at <top-level>, line 1, column 8:
