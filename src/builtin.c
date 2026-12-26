@@ -447,8 +447,12 @@ jv binop_greatereq(jv a, jv b) {
   return order_cmp(a, b, CMP_OP_GREATEREQ);
 }
 
+static int is_boolean(jv x) {
+  return jv_get_kind(x) == JV_KIND_TRUE || jv_get_kind(x) == JV_KIND_FALSE;
+}
+
 static jv f_contains(jq_state *jq, jv a, jv b) {
-  if (jv_get_kind(a) == jv_get_kind(b)) {
+  if (jv_get_kind(a) == jv_get_kind(b) || (is_boolean(a) && is_boolean(b))) {
     int r = jv_contains(a, b);
     if (r < 0)
       return jv_invalid_with_msg(jv_string("Containment check too deep"));
