@@ -958,6 +958,21 @@ static jv f_keys_unsorted(jq_state *jq, jv input) {
   }
 }
 
+static jv f_sort_keys(jq_state *jq, jv input) {
+  if (jv_get_kind(input) != JV_KIND_OBJECT)
+    return type_error(input, "cannot have its keys sorted, as it is not an object");
+
+  jv sorted = jv_object();
+  jv keys = jv_keys(jv_copy(input));
+  jv_array_foreach(keys, i, key) {
+    jv value = jv_object_get(jv_copy(input), jv_copy(key));
+    sorted = jv_object_set(sorted, key, value);
+  }
+  jv_free(keys);
+  jv_free(input);
+  return sorted;
+}
+
 static jv f_sort(jq_state *jq, jv input){
   if (jv_get_kind(input) == JV_KIND_ARRAY) {
     return jv_sort(input, jv_copy(input));
@@ -2211,6 +2226,7 @@ BINOPS
   CFUNC(f_join_array, "_join_array", 2),
   CFUNC(f_keys, "keys", 1),
   CFUNC(f_keys_unsorted, "keys_unsorted", 1),
+  CFUNC(f_sort_keys, "sort_keys", 1),
   CFUNC(f_startswith, "startswith", 2),
   CFUNC(f_endswith, "endswith", 2),
   CFUNC(f_string_split, "split", 2),
