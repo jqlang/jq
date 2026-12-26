@@ -13,6 +13,7 @@
 #include "jv_alloc.h"
 #include "locfile.h"
 #include "jv.h"
+#include "jv_private.h"
 #include "jq.h"
 #include "builtin.h"
 #include "linker.h"
@@ -549,7 +550,16 @@ jv jq_next(jq_state *jq) {
         jv_free(max);
         jv_free(step);
         goto do_backtrack;
+
+      } else if (jvp_number_is_nan(*var) || jvp_number_is_nan(max) || jvp_number_is_nan(step)) {
+        // A not-a-number compares neither above nor below its bound, so the
+        // termination test below never agrees with the step and the loop would
+        // run forever. No iteration can be produced, so the range is empty.
+        jv_free(max);
+        jv_free(step);
+        goto do_backtrack;
       } else if (range_cmp(*var, max) * range_cmp(step, jv_number(0)) >= 0) {
+
         jv_free(max);
         jv_free(step);
         goto do_backtrack;
