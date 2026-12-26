@@ -5,6 +5,9 @@
 #ifdef HAVE_PTHREAD
 #include <pthread.h>
 #endif
+#if defined(HAVE_UNISTD_H) && !defined(WIN32)
+#include <unistd.h>
+#endif
 #include "jv.h"
 #include "jq.h"
 
@@ -14,6 +17,7 @@ static void run_jq_start_state_tests(void);
 static void run_jq_compile_args_tests(void);
 static void run_jq_recompile_tests(void);
 static void run_jq_exhaust_and_reuse_tests(void);
+static void run_jq_error_cb_tests(void);
 #ifdef HAVE_PTHREAD
 static void run_jq_pthread_tests(void);
 #endif
@@ -54,6 +58,7 @@ int jq_testsuite(jv libdirs, int verbose, int argc, char* argv[]) {
   run_jq_compile_args_tests();
   run_jq_recompile_tests();
   run_jq_exhaust_and_reuse_tests();
+  run_jq_error_cb_tests();
 #ifdef HAVE_PTHREAD
   run_jq_pthread_tests();
 #endif
@@ -510,6 +515,145 @@ static void run_jq_exhaust_and_reuse_tests(void) {
   r = jq_next(jq);
   assert(!jv_is_valid(r));
   jv_free(r);
+
+  jq_teardown(&jq);
+}
+
+
+// Test that default_err_cb() formats valid error values and does not
+// call jv_string_value() on non-string results from jq_format_error().
+static void run_jq_error_cb_tests(void) {
+  printf("Test jq default error callback\n");
+  jq_state *jq = jq_init();
+  assert(jq);
+
+  jq_msg_cb default_cb = NULL;
+  void *default_data = NULL;
+  jq_get_error_cb(jq, &default_cb, &default_data);
+  assert(default_cb != NULL);
+  assert(default_data == stderr);
+
+  // Formatted error values written through default_err_cb()
+  FILE *out = tmpfile();
+  if (out != NULL) {
+    jq_set_error_cb(jq, default_cb, out);
+
+    jq_report_error(jq, jv_string("jq: error: already formatted"));
+
+    jv smsg = jv_string("boom");
+    assert(jv_get_refcnt(smsg) == 1);
+    jq_report_error(jq, jv_invalid_with_msg(jv_copy(smsg)));
+    assert(jv_get_refcnt(smsg) == 1);
+    jv_free(smsg);
+
+    jq_report_error(jq, jv_invalid_with_msg(jv_number(42)));
+    jq_report_error(jq, jv_invalid_with_msg(JV_ARRAY(jv_number(1), jv_number(2))));
+    jq_report_error(jq, jv_true());
+
+    int compiled_str = jq_compile(jq, "\"msg\" | error");
+    assert(compiled_str);
+    (void)compiled_str;
+    jq_start(jq, jv_null(), 0);
+    jv err_str = jq_next(jq);
+    assert(!jv_is_valid(err_str) && jv_invalid_has_msg(jv_copy(err_str)));
+    jq_report_error(jq, err_str);
+
+    fflush(out);
+    rewind(out);
+    char buf[256];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, out);
+    buf[n] = '\0';
+    const char *expected =
+      "jq: error: already formatted\n"
+      "jq: error: boom\n"
+      "jq: error: 42\n"
+      "jq: error: [1,2]\n"
+      "jq: error: true\n"
+      "jq: error: msg\n";
+    assert(strcmp(buf, expected) == 0);
+    (void)expected;
+    fclose(out);
+  }
+
+  // Inputs for which jq_format_error() returns jv_null()
+  fflush(stdout);
+  FILE *empty_out = tmpfile();
+  if (empty_out != NULL)
+    jq_set_error_cb(jq, default_cb, empty_out);
+  else
+    jq_set_error_cb(jq, NULL, NULL);
+
+#if defined(HAVE_UNISTD_H) && !defined(WIN32)
+  int saved_stderr = -1;
+  FILE *err_tmp = tmpfile();
+  if (err_tmp != NULL) {
+    fflush(stderr);
+    saved_stderr = dup(STDERR_FILENO);
+    if (saved_stderr != -1) {
+      if (dup2(fileno(err_tmp), STDERR_FILENO) == -1) {
+        close(saved_stderr);
+        saved_stderr = -1;
+      }
+    }
+  }
+#endif
+
+  jq_report_error(jq, jv_null());
+  jq_report_error(jq, jv_invalid());
+  jq_report_error(jq, jv_invalid_with_msg(jv_null()));
+  jq_report_error(jq, jv_invalid_with_msg(jv_invalid()));
+  jq_report_error(jq, jv_invalid_with_msg(jv_invalid_with_msg(jv_null())));
+
+  // Also test restoring default_err_cb(stderr, ...) via jq_set_error_cb(NULL)
+  // and forwarding an uncaught `null | error` result from jq_next().
+  jq_set_error_cb(jq, NULL, NULL);
+  jq_get_error_cb(jq, &default_cb, &default_data);
+  assert(default_cb != NULL);
+  assert(default_data == stderr);
+
+  int compiled_null = jq_compile(jq, "null | error");
+  assert(compiled_null);
+  (void)compiled_null;
+  jq_start(jq, jv_null(), 0);
+  jv err_null = jq_next(jq);
+  assert(!jv_is_valid(err_null) && jv_invalid_has_msg(jv_copy(err_null)));
+  jq_report_error(jq, err_null);
+
+#if defined(HAVE_UNISTD_H) && !defined(WIN32)
+  if (saved_stderr != -1) {
+    fflush(stderr);
+    int restored = dup2(saved_stderr, STDERR_FILENO);
+    assert(restored != -1);
+    (void)restored;
+    close(saved_stderr);
+
+    rewind(err_tmp);
+    char err_buf[512];
+    size_t err_n = fread(err_buf, 1, sizeof(err_buf) - 1, err_tmp);
+    err_buf[err_n] = '\0';
+    const char *expected_err =
+      "jq: error: out of memory\n"
+      "jq: error: out of memory\n"
+      "jq: error: out of memory\n"
+      "jq: error: out of memory\n"
+      "jq: error: out of memory\n"
+      "jq: error: out of memory\n";
+    assert(strcmp(err_buf, expected_err) == 0);
+    (void)expected_err;
+  }
+  if (err_tmp != NULL)
+    fclose(err_tmp);
+#endif
+
+  if (empty_out != NULL) {
+    fflush(empty_out);
+    rewind(empty_out);
+    char ebuf[16];
+    size_t en = fread(ebuf, 1, sizeof(ebuf), empty_out);
+    assert(en == 0);
+    (void)en;
+    fclose(empty_out);
+  }
 
   jq_teardown(&jq);
 }
