@@ -217,6 +217,11 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
       priv_fwrite("\0", 1, stdout, dumpopts & JV_PRINT_ISATTY);
     if (options & UNBUFFERED_OUTPUT)
       fflush(stdout);
+    if (ferror(stdout)) {
+      // The output is already incomplete, main() reports the error
+      result = jv_invalid();
+      break;
+    }
   }
   if (jq_halted(jq)) {
     // jq program invoked `halt` or `halt_error`
@@ -723,7 +728,7 @@ int main(int argc, char* argv[]) {
         // Keep an earlier error unless the program halted explicitly.
         if (ret <= 0 || jq_halted(jq))
           ret = status;
-        if (jq_halted(jq))
+        if (jq_halted(jq) || ferror(stdout))
           break;
         continue;
       }
