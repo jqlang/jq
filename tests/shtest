@@ -407,6 +407,37 @@ for code in 7 0; do
   fi
 done
 
+# An input file that cannot be opened must not stop jq from processing the
+# inputs after it; jq used to process one more value and drop the rest
+printf '1\n2\n' > $d/input
+printf '1\n2\n' > $d/expected
+if $VALGRIND $Q $JQ . $d/does-not-exist $d/input > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an input file cannot be opened" 1>&2
+  exit 1
+elif [ $? -ne 2 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
+printf '1\n2\n1\n2\n' > $d/expected
+if $VALGRIND $Q $JQ . $d/input $d/does-not-exist $d/input > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an input file cannot be opened" 1>&2
+  exit 1
+elif [ $? -ne 2 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
+printf '"1"\n"2"\n' > $d/expected
+if $VALGRIND $Q $JQ -R . $d/does-not-exist $d/input > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an input file cannot be opened" 1>&2
+  exit 1
+elif [ $? -ne 2 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
+
 # Regression tests for #3194
 echo 42 > $d/expected
 $JQ -nn 42 > $d/out 2>&1
