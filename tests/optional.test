@@ -23,3 +23,17 @@ null
 [1000, infinite, -infinite, nan | frexp] | map(.[1])
 null
 [10,0,0,0]
+
+# Years past INT_MAX (tm_year > INT_MAX - 1900) must not overflow in tm2jv
+[67767976233532800, 67767977879755200, 67768036191676000 | [gmtime, todate, (gmtime | mktime)]]
+null
+[[[2147483648,0,1,0,0,0,3,0],"+2147483648-01-01T00:00:00Z",67767976233532800],[[2147483700,2,2,12,0,0,2,60],"+2147483700-03-02T12:00:00Z",67767977879755200],[[2147485547,11,31,23,46,40,3,364],"+2147485547-12-31T23:46:40Z",67768036191676000]]
+
+# 2147483700-03-02T12:00:00Z stays in year 2147483700, March in every UTC-12..UTC+14 zone
+67767977879755200 | [localtime[0], strftime("%m-%d"), strflocaltime("%m")]
+null
+[2147483700,"03-02","03"]
+
+("67767977879755200" | try strptime("%s") catch .) | (type == "array" and .[0] == 2147483700) or . == "date \"67767977879755200\" does not match format \"%s\""
+null
+true
