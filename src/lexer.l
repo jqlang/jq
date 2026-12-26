@@ -2,6 +2,8 @@
 #include <assert.h>
 #include "jv_alloc.h"
 #include "compile.h"
+#include "jv_dtoa.h"
+#include "jv_dtoa_tsd.h"
 
 struct lexer_param;
 
@@ -92,7 +94,16 @@ struct lexer_param;
 }
 
 ([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)? {
-   yylval->literal = jv_parse_sized(yytext, yyleng); return LITERAL;
+#ifdef USE_DECNUM
+   yylval->literal = jv_number_with_literal(yytext);
+#else
+   char *end = 0;
+   double d = jvp_strtod(tsd_dtoa_context_get(), yytext, &end);
+   yylval->literal = (end == 0 || *end != 0) ? jv_invalid() : jv_number(d);
+#endif
+   if (jv_get_kind(yylval->literal) == JV_KIND_INVALID)
+     yylval->literal = jv_invalid_with_msg(jv_string("Invalid numeric literal"));
+   return LITERAL;
 }
 
 "\"" {
