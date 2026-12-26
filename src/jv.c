@@ -1610,6 +1610,7 @@ struct object_slot {
 typedef struct {
   jv_refcnt refcnt;
   int next_free;
+  int length; // live keys, excluding deleted slots
   struct object_slot elements[];
 } jvp_object;
 
@@ -1632,6 +1633,7 @@ static jv jvp_object_new(int size) {
     obj->elements[i].value = JV_NULL;
   }
   obj->next_free = 0;
+  obj->length = 0;
   int* hashbuckets = (int*)(&obj->elements[size]);
   for (int i=0; i<size*2; i++) {
     hashbuckets[i] = -1;
@@ -1691,6 +1693,7 @@ static struct object_slot* jvp_object_add_slot(jv object, jv key, int* bucket) {
   if (newslot_idx == jvp_object_size(object)) return 0;
   struct object_slot* newslot = jvp_object_get_slot(object, newslot_idx);
   o->next_free++;
+  o->length++;
   newslot->next = *bucket;
   *bucket = newslot_idx;
   newslot->hash = jvp_string_hash(key);
@@ -1736,6 +1739,7 @@ static jv jvp_object_unshare(jv object) {
 
   jv new_object = jvp_object_new(jvp_object_size(object));
   jvp_object_ptr(new_object)->next_free = jvp_object_ptr(object)->next_free;
+  jvp_object_ptr(new_object)->length = jvp_object_ptr(object)->length;
   for (int i=0; i<jvp_object_size(new_object); i++) {
     struct object_slot* old_slot = jvp_object_get_slot(object, i);
     struct object_slot* new_slot = jvp_object_get_slot(new_object, i);
@@ -1797,6 +1801,7 @@ static int jvp_object_delete(jv* object, jv key) {
       *prev_ptr = curr->next;
       jvp_string_free(curr->string);
       curr->string = JV_NULL;
+      jvp_object_ptr(*object)->length--;
       jv_free(curr->value);
       return 1;
     }
@@ -1806,12 +1811,7 @@ static int jvp_object_delete(jv* object, jv key) {
 }
 
 static int jvp_object_length(jv object) {
-  int n = 0;
-  for (int i=0; i<jvp_object_size(object); i++) {
-    struct object_slot* slot = jvp_object_get_slot(object, i);
-    if (jv_get_kind(slot->string) != JV_KIND_NULL) n++;
-  }
-  return n;
+  return jvp_object_ptr(object)->length;
 }
 
 static int jvp_object_equal(jv o1, jv o2, int depth) {
