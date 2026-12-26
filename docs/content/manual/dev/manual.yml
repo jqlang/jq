@@ -3738,6 +3738,13 @@ sections:
           left-hand side of an equals - whichever paths it selects from the
           input will be where the assignment is performed.
 
+          When assigning to multiple slices of the same array, changing
+          the length of one slice can shift the elements at the remaining
+          paths. For example, in `(.[0:2], .[5:7]) = []`, removing the
+          first two elements changes which elements are at indices 5 and 6.
+          To remove both slices from the original array, use
+          `del(.[0:2], .[5:7])`.
+
           This is a very powerful operation. Suppose we wanted to add a comment
           to blog posts, using the same "blog" input above. This time, we only
           want to comment on the posts written by "stedolan". We can find those
