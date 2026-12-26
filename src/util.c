@@ -319,7 +319,7 @@ static const char *next_file(jq_util_input_state *state) {
   return NULL;
 }
 
-static int jq_util_input_read_more(jq_util_input_state *state) {
+static int jq_util_input_read_more(jq_util_input_state *state, int raw_line_pending) {
   if (!state->current_input || feof(state->current_input) || ferror(state->current_input)) {
     if (state->current_input && ferror(state->current_input)) {
       // System-level input error on the stream. It will be closed (below).
@@ -334,6 +334,12 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
         fclose(state->current_input);
       }
       state->current_input = NULL;
+      // Finish the last raw line while its filename and line number still
+      // refer to this file. Slurped input never has a pending line.
+      if (raw_line_pending) {
+        state->buf_valid_len = 0;
+        return 1;
+      }
       // JSON input only: a stream that ended without a newline leaves the last
       // token unfinished, so the next one needs a boundary before its bytes
       // reach the parser (two files holding `1` and `2` parsed as `12`).
@@ -486,7 +492,7 @@ jv jq_util_input_next_input(jq_util_input_state *state) {
   do {
     if (state->parser == NULL) {
       // Raw input
-      is_last = jq_util_input_read_more(state);
+      is_last = jq_util_input_read_more(state, jv_is_valid(value));
       if (state->buf_valid_len == 0)
         continue;
       if (jv_is_valid(state->slurped)) {
@@ -506,7 +512,7 @@ jv jq_util_input_next_input(jq_util_input_state *state) {
       }
     } else {
       if (jv_parser_remaining(state->parser) == 0) {
-        is_last = jq_util_input_read_more(state);
+        is_last = jq_util_input_read_more(state, 0);
         jv_parser_set_buf(state->parser, state->buf, state->buf_valid_len, !is_last);
       }
       value = jv_parser_next(state->parser);
