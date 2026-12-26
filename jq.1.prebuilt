@@ -770,6 +770,61 @@ Please note that all numbers are converted to IEEE754 double precision floating 
 .P
 The only exception to this behaviour of number is a snapshot of original number literal\. When a number which originally was provided as a literal is never mutated until the end of the program then it is printed to the output in its original literal form\. This also includes cases when the original literal would be truncated when converted to the IEEE754 double precision floating point number\.
 .
+.SS "Binary operator precedence"
+Binary operators on an earlier line bind more tightly than operators on a later line\. Use parentheses to choose a different grouping\.
+.
+.IP "\(bu" 4
+Multiplication, division, remainder: \fB*\fR, \fB/\fR, \fB%\fR (left\-associative)
+.
+.IP "\(bu" 4
+Addition, subtraction: \fB+\fR, \fB\-\fR (left\-associative)
+.
+.IP "\(bu" 4
+Comparisons: \fB==\fR, \fB!=\fR, \fB<\fR, \fB>\fR, \fB<=\fR, \fB>=\fR (non\-associative)
+.
+.IP "\(bu" 4
+Boolean AND: \fBand\fR (left\-associative)
+.
+.IP "\(bu" 4
+Boolean OR: \fBor\fR (left\-associative)
+.
+.IP "\(bu" 4
+Assignment and updates: \fB=\fR, \fB|=\fR, \fB+=\fR, \fB\-=\fR, \fB*=\fR, \fB/=\fR, \fB%=\fR, \fB//=\fR (non\-associative)
+.
+.IP "\(bu" 4
+Alternative: \fB//\fR (right\-associative)
+.
+.IP "\(bu" 4
+Comma: \fB,\fR (left\-associative)
+.
+.IP "\(bu" 4
+Pipe: \fB|\fR (right\-associative)
+.
+.IP "" 0
+.
+.P
+Within one level, left\-associative operators group from the left: \fBa \- b \- c\fR means \fB(a \- b) \- c\fR\. Right\-associative operators group from the right: \fBa // b // c\fR means \fBa // (b // c)\fR\. Non\-associative operators cannot be chained at the same level without parentheses: \fB1 < 2 < 3\fR is a syntax error\.
+.
+.P
+This list covers binary operators\. It does not include unary operators or other syntax such as field access and indexing\.
+.
+.IP "" 4
+.
+.nf
+
+jq \'[1 + 2 * 3, (1 + 2) * 3]\'
+   null
+=> [7,9]
+
+jq \'1, 2 | \. + 1\'
+   null
+=> 2
+   3
+.
+.fi
+.
+.IP "" 0
+.
 .SS "Addition: +"
 The operator \fB+\fR takes two filters, applies them both to the same input, and adds the results together\. What "adding" means depends on the types involved:
 .

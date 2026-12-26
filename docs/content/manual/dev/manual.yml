@@ -797,6 +797,38 @@ sections:
       number.
 
     entries:
+      - title: "Binary operator precedence"
+        body: |
+          Binary operators on an earlier line bind more tightly than operators on a
+          later line. Use parentheses to choose a different grouping.
+
+          - Multiplication, division, remainder: `*`, `/`, `%` (left-associative)
+          - Addition, subtraction: `+`, `-` (left-associative)
+          - Comparisons: `==`, `!=`, `<`, `>`, `<=`, `>=` (non-associative)
+          - Boolean AND: `and` (left-associative)
+          - Boolean OR: `or` (left-associative)
+          - Assignment and updates: `=`, `|=`, `+=`, `-=`, `*=`, `/=`, `%=`, `//=` (non-associative)
+          - Alternative: `//` (right-associative)
+          - Comma: `,` (left-associative)
+          - Pipe: `|` (right-associative)
+
+          Within one level, left-associative operators group from the left:
+          `a - b - c` means `(a - b) - c`. Right-associative operators group
+          from the right: `a // b // c` means `a // (b // c)`.
+          Non-associative operators cannot be chained at the same level
+          without parentheses: `1 < 2 < 3` is a syntax error.
+
+          This list covers binary operators. It does not include unary
+          operators or other syntax such as field access and indexing.
+
+        examples:
+          - program: '[1 + 2 * 3, (1 + 2) * 3]'
+            input: 'null'
+            output: ['[7,9]']
+          - program: '1, 2 | . + 1'
+            input: 'null'
+            output: ['2', '3']
+
       - title: "Addition: `+`"
         body: |
 
