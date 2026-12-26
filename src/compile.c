@@ -79,6 +79,7 @@ static inst* inst_new(opcode op) {
   i->arglist = gen_noop();
   i->source = UNKNOWN_LOCATION;
   i->locfile = 0;
+  i->compiled = 0;
   return i;
 }
 
@@ -1274,13 +1275,13 @@ static int compile(struct bytecode* bc, block b, struct locfile* lf, jv args, jv
     bc->subfunctions = jv_mem_calloc(bc->nsubfunctions, sizeof(struct bytecode*));
     for (inst* curr = b.first; curr; curr = curr->next) {
       if (curr->op == CLOSURE_CREATE) {
-        struct bytecode* subfn = jv_mem_alloc(sizeof(struct bytecode));
+        struct bytecode* subfn = jv_mem_calloc(1, sizeof(struct bytecode));
         bc->subfunctions[curr->imm.intval] = subfn;
         subfn->globals = bc->globals;
         subfn->parent = bc;
-        subfn->nclosures = 0;
         subfn->debuginfo = jv_object_set(jv_object(), jv_string("name"), jv_string(curr->symbol));
         jv params = jv_array();
+        int param_errors = 0;
         for (inst* param = curr->arglist.first; param; param = param->next) {
           assert(param->op == CLOSURE_PARAM);
           assert(param->bound_by == param);
@@ -1288,7 +1289,7 @@ static int compile(struct bytecode* bc, block b, struct locfile* lf, jv args, jv
           if (subfn->nclosures >= ARG_NEWCLOSURE) {
             locfile_locate(lf, curr->source,
                 "function has too many parameters (max %d)", ARG_NEWCLOSURE - 1);
-            errors++;
+            param_errors++;
             break;
           }
           param->imm.intval = subfn->nclosures++;
@@ -1296,8 +1297,13 @@ static int compile(struct bytecode* bc, block b, struct locfile* lf, jv args, jv
           params = jv_array_append(params, jv_string(param->symbol));
         }
         subfn->debuginfo = jv_object_set(subfn->debuginfo, jv_string("params"), params);
-        errors += compile(subfn, curr->subfn, lf, args, env);
-        curr->subfn = gen_noop();
+        if (param_errors) {
+          errors += param_errors;
+          subfn->constants = jv_invalid();
+        } else {
+          errors += compile(subfn, curr->subfn, lf, args, env);
+          curr->subfn = gen_noop();
+        }
       }
     }
   } else {
