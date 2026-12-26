@@ -5,6 +5,13 @@
 #ifdef HAVE_PTHREAD
 #include <pthread.h>
 #endif
+#ifdef USE_LANDLOCK
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/landlock.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #include "jv.h"
 #include "jq.h"
 
@@ -16,6 +23,9 @@ static void run_jq_recompile_tests(void);
 static void run_jq_exhaust_and_reuse_tests(void);
 #ifdef HAVE_PTHREAD
 static void run_jq_pthread_tests(void);
+#endif
+#ifdef USE_LANDLOCK
+static void run_landlock_tests(void);
 #endif
 
 int jq_testsuite(jv libdirs, int verbose, int argc, char* argv[]) {
@@ -56,6 +66,9 @@ int jq_testsuite(jv libdirs, int verbose, int argc, char* argv[]) {
   run_jq_exhaust_and_reuse_tests();
 #ifdef HAVE_PTHREAD
   run_jq_pthread_tests();
+#endif
+#ifdef USE_LANDLOCK
+  run_landlock_tests();
 #endif
   return 0;
 }
@@ -600,6 +613,22 @@ static void run_jq_pthread_tests(void) {
 }
 #endif // HAVE_PTHREAD
 
+
+#ifdef USE_LANDLOCK
+/* main() has already restricted this process, if the kernel supports it. */
+static void run_landlock_tests(void) {
+  if (syscall(SYS_landlock_create_ruleset, NULL, 0,
+              LANDLOCK_CREATE_RULESET_VERSION) < 1) {
+    printf("Landlock is not available, skipping its test\n");
+    return;
+  }
+  int fd = open("/dev/null", O_RDONLY);
+  assert(fd >= 0);
+  close(fd);
+  fd = open("/dev/null", O_WRONLY);
+  assert(fd == -1 && errno == EACCES);
+}
+#endif
 
 static void jv_test(void) {
   /// JSON parser regression tests
