@@ -12,6 +12,24 @@ def add: add(.[]);
 def del(f): delpaths([path(f)]);
 def abs: if . < 0 then - . else . end;
 def _assign(paths; $value): reduce path(paths) as $p (.; setpath($p; $value));
+# For +=, -=, *=, /= and %=: update always has exactly one output
+def _arith_update(paths; update):
+    reduce path(paths) as $p (.;
+        . as $dot
+      | null
+      | ($dot | getpath($p)) as $v
+      | (   $$$$dot
+          # Take the value out, so that updating it does not copy it.
+          # Slices cannot be set to null.
+          | if ($v | type | . != "number" and . != "null")
+                and ($p[-1] | type) != "object"
+            then setpath($p; null)
+            end
+        ) as $dot
+      | ($$$$v | update) as $v
+      | $$$$dot
+      | setpath($p; $$$$v)
+    );
 def _modify(paths; update):
     reduce path(paths) as $p ([., []];
         . as $dot
