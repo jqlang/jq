@@ -1459,6 +1459,80 @@ static jv f_string_indexes(jq_state *jq, jv a, jv b) {
   return jv_string_indexes(a, b);
 }
 
+/*
+ * Position of the first (or, if last is true, the last) occurrence of the
+ * array b as a contiguous subarray of the array a, or null if there is none.
+ * Unlike jv_array_indexes, this stops at the first match it finds, scanning
+ * forward for index/1 and backward for rindex/1.  An empty b matches nowhere,
+ * as with indices/1.
+ *
+ * In a path expression, the result is reported (via _jq_path_append(), as
+ * in f_getpath()) with the same path that index/1 and rindex/1 produce when
+ * computed through indices/1, i.e. the paths of
+ *
+ *   indices(b) | .[0]          for index/1:   [b, 0]
+ *   indices(b) | .[-1:][0]     for rindex/1:  [b, {"start":-1,"end":null}, 0]
+ *
+ * For example:
+ *
+ *   input      expression            output
+ *   -------    ------------------    ---------------------------------
+ *   [1,2,1]    path(index(1))        [[1],0]
+ *   [1,2,1]    path(rindex(1))       [[1],{"start":-1,"end":null},0]
+ *   [1,2,1]    path(index([2,1]))    [[2,1],0]
+ *
+ * Here b is the array being searched for; index/1 and rindex/1 wrap a
+ * non-array argument, so index(1) searches for [1].
+ */
+extern jv _jq_path_append(jq_state *, jv, jv, jv);
+static jv f_array_index(jq_state *jq, jv a, jv b, jv last) {
+  int find_last = jv_get_kind(last) == JV_KIND_TRUE;
+  jv_free(last);
+  if (jv_get_kind(a) != JV_KIND_ARRAY) {
+    jv_free(b);
+    return type_error(a, "cannot be searched, as it is not an array");
+  }
+  if (jv_get_kind(b) != JV_KIND_ARRAY) {
+    jv_free(a);
+    return type_error(b, "is not an array");
+  }
+  int alen = jv_array_length(jv_copy(a));
+  int blen = jv_array_length(jv_copy(b));
+  jv res = jv_null();
+  if (blen > 0 && blen <= alen) {
+    int step = find_last ? -1 : 1;
+    for (int ai = find_last ? alen - blen : 0;
+         ai >= 0 && ai <= alen - blen; ai += step) {
+      int matched = 1;
+      for (int bi = 0; bi < blen; ++bi) {
+        int equal = jv_equal(jv_array_get(jv_copy(a), ai + bi),
+                             jv_array_get(jv_copy(b), bi));
+        if (equal < 0) {
+          jv_free(a);
+          jv_free(b);
+          return jv_invalid_with_msg(jv_string("Equality check too deep"));
+        }
+        if (!equal) {
+          matched = 0;
+          break;
+        }
+      }
+      if (matched) {
+        res = jv_number(ai);
+        break;
+      }
+    }
+  }
+  jv path = jv_array_append(jv_array(), b);
+  if (find_last)
+    path = jv_array_append(path,
+             jv_object_set(jv_object_set(jv_object(), jv_string("start"),
+                                         jv_number(-1)),
+                           jv_string("end"), jv_null()));
+  path = jv_array_append(path, jv_number(0));
+  return _jq_path_append(jq, a, path, res);
+}
+
 enum trim_op {
   TRIM_LEFT  = 1 << 0,
   TRIM_RIGHT = 1 << 1
@@ -2219,6 +2293,7 @@ BINOPS
   CFUNC(f_ascii_downcase, "ascii_downcase", 1),
   CFUNC(f_ascii_upcase, "ascii_upcase", 1),
   CFUNC(f_string_indexes, "_strindices", 2),
+  CFUNC(f_array_index, "_arrindex", 3),
   CFUNC(f_string_trim, "trim", 1),
   CFUNC(f_string_ltrim, "ltrim", 1),
   CFUNC(f_string_rtrim, "rtrim", 1),
