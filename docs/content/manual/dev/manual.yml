@@ -132,11 +132,8 @@ sections:
       * `--compact-output` / `-c`:
 
         By default, jq pretty-prints JSON output. With this option,
-        jq writes each output value as compact JSON on a single line.
-        This changes the formatting, not how many values the filter
-        produces: `jq -c '.foo, .bar'` still writes two lines for each
-        input object. To put both values on one line, wrap them in an
-        array with `jq -c '[.foo, .bar]'`.
+        jq prints each output value on a single line, so `.foo, .bar`
+        still prints two lines, while `[.foo, .bar]` prints one.
 
       * `--raw-output` / `-r`:
 
