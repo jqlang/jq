@@ -235,6 +235,7 @@ static void jv_dump_term(struct dtoa_context* C, jv x, int flags, int indent, FI
       } else {
         put_str("<invalid>", F, S, flags & JV_PRINT_ISATTY);
       }
+      jv_free(msg);
     } else {
       assert(0 && "Invalid value");
     }

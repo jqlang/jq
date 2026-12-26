@@ -760,4 +760,107 @@ static void jv_test(void) {
     //jv_dump(jv_copy(o2), 0); printf("\n");
     jv_free(o2);
   }
+
+  /// Dumping invalid values
+  {
+    jv dumped = jv_dump_string(jv_invalid(), JV_PRINT_INVALID);
+    assert(jv_get_kind(dumped) == JV_KIND_STRING);
+    assert(strcmp(jv_string_value(dumped), "<invalid>") == 0);
+    jv_free(dumped);
+
+    jv smsg = jv_string("boom");
+    assert(jv_get_refcnt(smsg) == 1);
+    jv sinv = jv_invalid_with_msg(jv_copy(smsg));
+    assert(jv_get_refcnt(smsg) == 2);
+    dumped = jv_dump_string(sinv, JV_PRINT_INVALID);
+    assert(jv_get_kind(dumped) == JV_KIND_STRING);
+    assert(strcmp(jv_string_value(dumped), "<invalid:\"boom\">") == 0);
+    jv_free(dumped);
+    assert(jv_get_refcnt(smsg) == 1);
+    jv_free(smsg);
+
+    dumped = jv_dump_string(
+        jv_invalid_with_msg(jv_string("bad \"msg\" \xc3\xa9")),
+        JV_PRINT_INVALID | JV_PRINT_COLOR);
+    assert(jv_get_kind(dumped) == JV_KIND_STRING);
+    assert(strcmp(jv_string_value(dumped), "<invalid:\"bad \\\"msg\\\" \\u00e9\">") == 0);
+    jv_free(dumped);
+
+    jv amsg = JV_ARRAY(jv_string("a"), jv_number(1));
+    assert(jv_get_refcnt(amsg) == 1);
+    dumped = jv_dump_string(jv_invalid_with_msg(jv_copy(amsg)), JV_PRINT_INVALID);
+    assert(jv_get_kind(dumped) == JV_KIND_STRING);
+    assert(strcmp(jv_string_value(dumped), "<invalid>") == 0);
+    jv_free(dumped);
+    assert(jv_get_refcnt(amsg) == 1);
+    jv_free(amsg);
+
+    jv omsg = JV_OBJECT(jv_string("k"), jv_string("v"));
+    assert(jv_get_refcnt(omsg) == 1);
+    dumped = jv_dump_string(jv_invalid_with_msg(jv_copy(omsg)), JV_PRINT_INVALID);
+    assert(jv_get_kind(dumped) == JV_KIND_STRING);
+    assert(strcmp(jv_string_value(dumped), "<invalid>") == 0);
+    jv_free(dumped);
+    assert(jv_get_refcnt(omsg) == 1);
+    jv_free(omsg);
+
+    jv inner = jv_invalid_with_msg(jv_string("inner"));
+    assert(jv_get_refcnt(inner) == 1);
+    dumped = jv_dump_string(jv_invalid_with_msg(jv_copy(inner)), JV_PRINT_INVALID);
+    assert(jv_get_kind(dumped) == JV_KIND_STRING);
+    assert(strcmp(jv_string_value(dumped), "<invalid>") == 0);
+    jv_free(dumped);
+    assert(jv_get_refcnt(inner) == 1);
+    jv_free(inner);
+
+    jv nmsg = jv_parse("123456789012345678901234567890");
+    dumped = jv_dump_string(jv_invalid_with_msg(jv_copy(nmsg)), JV_PRINT_INVALID);
+    assert(jv_get_kind(dumped) == JV_KIND_STRING);
+    assert(strcmp(jv_string_value(dumped), "<invalid>") == 0);
+    jv_free(dumped);
+    assert(jv_get_refcnt(nmsg) == 1);
+    jv_free(nmsg);
+
+    jv shared_msg = jv_string("shared");
+    jv shared_inv = jv_invalid_with_msg(jv_copy(shared_msg));
+    for (int i = 0; i < 3; i++) {
+      dumped = jv_dump_string(jv_copy(shared_inv), JV_PRINT_INVALID);
+      assert(jv_get_kind(dumped) == JV_KIND_STRING);
+      assert(strcmp(jv_string_value(dumped), "<invalid:\"shared\">") == 0);
+      jv_free(dumped);
+    }
+    assert(jv_get_refcnt(shared_inv) == 1);
+    assert(jv_get_refcnt(shared_msg) == 2);
+    jv_free(shared_inv);
+    assert(jv_get_refcnt(shared_msg) == 1);
+    jv_free(shared_msg);
+
+    jv cmsg1 = jv_string("elem");
+    jv cmsg2 = JV_ARRAY(jv_number(1));
+    jv container = JV_OBJECT(
+        jv_string("a"), jv_invalid_with_msg(jv_copy(cmsg1)),
+        jv_string("b"), JV_ARRAY(jv_invalid_with_msg(jv_copy(cmsg2))));
+    dumped = jv_dump_string(container, JV_PRINT_INVALID | JV_PRINT_SORTED);
+    assert(jv_get_kind(dumped) == JV_KIND_STRING);
+    assert(strcmp(jv_string_value(dumped), "{\"a\":<invalid:\"elem\">,\"b\":[<invalid>]}") == 0);
+    jv_free(dumped);
+    assert(jv_get_refcnt(cmsg1) == 1);
+    assert(jv_get_refcnt(cmsg2) == 1);
+    jv_free(cmsg1);
+    jv_free(cmsg2);
+
+    FILE *tmp = tmpfile();
+    if (tmp != NULL) {
+      jv fmsg = jv_string("file-err");
+      jv_dumpf(jv_invalid_with_msg(jv_copy(fmsg)), tmp, JV_PRINT_INVALID);
+      rewind(tmp);
+      char buf[64];
+      size_t n = fread(buf, 1, sizeof(buf) - 1, tmp);
+      buf[n] = '\0';
+      assert(strcmp(buf, "<invalid:\"file-err\">") == 0);
+      fclose(tmp);
+      assert(jv_get_refcnt(fmsg) == 1);
+      jv_free(fmsg);
+    }
+  }
 }
