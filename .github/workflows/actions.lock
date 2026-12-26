@@ -19,7 +19,7 @@ workflows:
         - 'docker/metadata-action@v6.2.0'
         - 'docker/setup-buildx-action@v4.4.1'
         - 'docker/setup-qemu-action@v4.4.0'
-        - 'msys2/setup-msys2@v2.34.0'
+        - 'msys2/setup-msys2@v2.35.0'
     '.github/workflows/decnum.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
@@ -113,9 +113,9 @@ dependencies:
         commit: 'sha1-99012661954931238ded8c8b007157a8430204e1'
         owner_id: 5429470
         repo_id: 288487894
-    'msys2/setup-msys2@v2.34.0':
-        ref: 'v2.34.0'
-        commit: 'sha1-3c51bf698df1e37b2261f53cb67797b97761185c'
+    'msys2/setup-msys2@v2.35.0':
+        ref: 'v2.35.0'
+        commit: 'sha1-44f5200f40cc9c28b5d3fdc83540783f92d61f5e'
         owner_id: 6759993
         repo_id: 213203501
     'vmactions/freebsd-vm@v1.6.1':
