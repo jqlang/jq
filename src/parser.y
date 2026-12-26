@@ -626,6 +626,24 @@ Term '[' Query ':' ']' %prec NONOPT {
 Term '[' ':' Query ']' %prec NONOPT {
   $$ = gen_slice_index($1, gen_const(jv_null()), $4, INDEX);
 } |
+Term '.' '[' Query ':' Query ']' '?' {
+  $$ = gen_slice_index($1, $4, $6, INDEX_OPT);
+} |
+Term '.' '[' Query ':' ']' '?' {
+  $$ = gen_slice_index($1, $4, gen_const(jv_null()), INDEX_OPT);
+} |
+Term '.' '[' ':' Query ']' '?' {
+  $$ = gen_slice_index($1, gen_const(jv_null()), $5, INDEX_OPT);
+} |
+Term '.' '[' Query ':' Query ']' %prec NONOPT {
+  $$ = gen_slice_index($1, $4, $6, INDEX);
+} |
+Term '.' '[' Query ':' ']' %prec NONOPT {
+  $$ = gen_slice_index($1, $4, gen_const(jv_null()), INDEX);
+} |
+Term '.' '[' ':' Query ']' %prec NONOPT {
+  $$ = gen_slice_index($1, gen_const(jv_null()), $5, INDEX);
+} |
 Term '?' {
   $$ = gen_try($1, gen_op_simple(BACKTRACK));
 } |
