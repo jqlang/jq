@@ -132,9 +132,9 @@ sections:
 
       * `--compact-output` / `-c`:
 
-        By default, jq pretty-prints JSON output. Using this option
-        will result in more compact output by instead putting each
-        JSON object on a single line.
+        By default, jq pretty-prints JSON output. With this option,
+        jq prints each output value on a single line, so `.foo, .bar`
+        still prints two lines, while `[.foo, .bar]` prints one.
 
       * `--raw-output` / `-r`:
 

@@ -82,7 +82,7 @@ Instead of running the filter for each JSON value in the input, read the entire 
 \fB\-\-compact\-output\fR / \fB\-c\fR:
 .
 .IP
-By default, jq pretty\-prints JSON output\. Using this option will result in more compact output by instead putting each JSON object on a single line\.
+By default, jq pretty\-prints JSON output\. With this option, jq prints each output value on a single line, so \fB\.foo, \.bar\fR still prints two lines, while \fB[\.foo, \.bar]\fR prints one\.
 .
 .TP
 \fB\-\-raw\-output\fR / \fB\-r\fR:
