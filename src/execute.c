@@ -1068,7 +1068,8 @@ jv jq_format_error(jv msg) {
 // message.
 static void default_err_cb(void *data, jv msg) {
   msg = jq_format_error(msg);
-  fprintf((FILE *)data, "%s\n", jv_string_value(msg));
+  if (jv_get_kind(msg) == JV_KIND_STRING)
+    fprintf((FILE *)data, "%s\n", jv_string_value(msg));
   jv_free(msg);
 }
 
