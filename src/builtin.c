@@ -620,7 +620,8 @@ static const unsigned char BASE64_DECODE_TABLE[256] = {
 
 
 static jv escape_string(jv input, const char* escapings) {
-
+  if (!jv_is_valid(input))
+    return input;
   assert(jv_get_kind(input) == JV_KIND_STRING);
   const char* lookup[128] = {0};
   const char* p = escapings;

@@ -760,4 +760,33 @@ static void jv_test(void) {
     //jv_dump(jv_copy(o2), 0); printf("\n");
     jv_free(o2);
   }
+
+  /// Invalid propagation in string append/concat helpers
+  {
+    jv err = jv_invalid_with_msg(jv_string("err"));
+    jv r1 = jv_string_concat(jv_copy(err), jv_string("tail"));
+    assert(!jv_is_valid(r1));
+    int eq1 = jv_equal(jv_invalid_get_msg(r1), jv_string("err"));
+    assert(eq1);
+    (void)eq1;
+
+    jv r2 = jv_string_concat(jv_string("head"), jv_copy(err));
+    assert(!jv_is_valid(r2));
+    int eq2 = jv_equal(jv_invalid_get_msg(r2), jv_string("err"));
+    assert(eq2);
+    (void)eq2;
+
+    jv r3 = jv_string_append_buf(jv_copy(err), "abc", 3);
+    assert(!jv_is_valid(r3));
+    jv_free(r3);
+
+    jv r4 = jv_string_append_buf(jv_string("head"), "abc", -1);
+    assert(!jv_is_valid(r4));
+    jv_free(r4);
+
+    jv r5 = jv_string_append_codepoint(jv_copy(err), 'x');
+    assert(!jv_is_valid(r5));
+    jv_free(r5);
+    jv_free(err);
+  }
 }
