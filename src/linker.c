@@ -252,6 +252,13 @@ static jv default_search(jq_state *jq, jv value) {
   return value;
 }
 
+static int dep_option_is_true(jv dep, const char *key) {
+  jv v = jv_object_get(dep, jv_string(key));
+  int res = jv_get_kind(v) == JV_KIND_TRUE;
+  jv_free(v);
+  return res;
+}
+
 // XXX Split this into a util that takes a callback, and then...
 static int process_dependencies(jq_state *jq, jv jq_origin, jv lib_origin, block *src_block, struct lib_loading_state *lib_state) {
   jv deps = block_take_imports(src_block);
@@ -264,15 +271,9 @@ static int process_dependencies(jq_state *jq, jv jq_origin, jv lib_origin, block
     jv dep = jv_array_get(jv_copy(deps), i);
 
     const char *as_str = NULL;
-    int is_data = jv_get_kind(jv_object_get(jv_copy(dep), jv_string("is_data"))) == JV_KIND_TRUE;
-    int raw = 0;
-    jv v = jv_object_get(jv_copy(dep), jv_string("raw"));
-    if (jv_get_kind(v) == JV_KIND_TRUE)
-      raw = 1;
-    int optional = 0;
-    if (jv_get_kind(jv_object_get(jv_copy(dep), jv_string("optional"))) == JV_KIND_TRUE)
-      optional = 1;
-    jv_free(v);
+    int is_data = dep_option_is_true(jv_copy(dep), "is_data");
+    int raw = dep_option_is_true(jv_copy(dep), "raw");
+    int optional = dep_option_is_true(jv_copy(dep), "optional");
     jv relpath = validate_relpath(jv_object_get(jv_copy(dep), jv_string("relpath")));
     jv as = jv_object_get(jv_copy(dep), jv_string("as"));
     assert(!jv_is_valid(as) || jv_get_kind(as) == JV_KIND_STRING);
