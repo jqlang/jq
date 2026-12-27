@@ -3700,7 +3700,7 @@ For each result that \fB\.[]\fR produces, \fB\. + $item\fR is run to accumulate 
 .IP "" 0
 .
 .P
-In \fBUPDATE\fR, \fB\.\fR is the current accumulator\. To skip an item, use \fB\.\fR to pass the accumulator on unchanged\. For example, to collect odd numbers, append each odd number to the array and use \fB\.\fR for even numbers\. Using \fBempty\fR there would produce no value to carry forward\.
+To leave the accumulator unchanged for some items, make \fBUPDATE\fR output \fB\.\fR for them\. The behavior when \fBUPDATE\fR outputs \fBempty\fR is not guaranteed\.
 .
 .IP "" 4
 .
@@ -3710,9 +3710,9 @@ jq \'reduce \.[] as $item (0; \. + $item)\'
    [1,2,3,4,5]
 => 15
 
-jq \'reduce \.[] as $n ([]; if $n % 2 == 0 then \. else \. + [$n] end)\'
-   [0,1,2,3,4,5]
-=> [1,3,5]
+jq \'reduce \.[] as $x ([]; if $x > \.[\-1] then \. + [$x] else \. end)\'
+   [1,3,2,5,4,6]
+=> [1,3,5,6]
 
 jq \'reduce \.[] as [$i,$j] (0; \. + $i * $j)\'
    [[1,2],[3,4],[5,6]]
