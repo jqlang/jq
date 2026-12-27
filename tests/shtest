@@ -536,6 +536,7 @@ cmp $d/out $d/expected
 # Verify --stream-errors reports the path and column for a misplaced colon
 cat > $d/expected <<'EOF'
 ["':' not as part of an object at line 1, column 10",["a"]]
+["Unmatched '}' at the top-level at line 1, column 13",[]]
 EOF
 printf '{"a": "b": 1}\n' | $VALGRIND $Q $JQ -c --stream-errors . > $d/out
 cmp $d/out $d/expected
@@ -543,6 +544,8 @@ cmp $d/out $d/expected
 cat > $d/expected <<'EOF'
 [[0],[]]
 ["Expected a separator between values at line 1, column 5",[0]]
+["Unmatched ']' at the top-level at line 1, column 6",[]]
+["Unmatched ']' at the top-level at line 1, column 7",[]]
 EOF
 printf '[[] []]\n' | $VALGRIND $Q $JQ -c --stream-errors . > $d/out
 cmp $d/out $d/expected
