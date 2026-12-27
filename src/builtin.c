@@ -1597,7 +1597,7 @@ static jv f_stderr(jq_state *jq, jv input) {
 }
 
 static jv tm2jv(struct tm *tm, double fsecs) {
-  return JV_ARRAY(jv_number(tm->tm_year + 1900),
+  return JV_ARRAY(jv_number(tm->tm_year + 1900.0),
                   jv_number(tm->tm_mon),
                   jv_number(tm->tm_mday),
                   jv_number(tm->tm_hour),
@@ -1686,8 +1686,8 @@ static void set_tm_wday(struct tm *tm) {
    * Tested against gmtime() for every date from 1600-01-01 through
    * 2400-12-31.
    */
-  int century = (1900 + tm->tm_year) / 100;
-  int year = (1900 + tm->tm_year) % 100;
+  int century = (1900LL + tm->tm_year) / 100;
+  int year = (1900LL + tm->tm_year) % 100;
   if (tm->tm_mon < 2 && --year < 0) {
     year += 100;
     century--;
@@ -1719,7 +1719,7 @@ static void set_tm_wday(struct tm *tm) {
 static void set_tm_yday(struct tm *tm) {
   static const int d[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
   int mon = tm->tm_mon;
-  int year = 1900 + tm->tm_year;
+  long long year = 1900LL + tm->tm_year;
   int leap_day = 0;
   if (tm->tm_mon > 1 &&
       ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)))
