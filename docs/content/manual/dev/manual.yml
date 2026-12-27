@@ -3239,10 +3239,18 @@ sections:
                   2 as $item | . + $item |
                   3 as $item | . + $item
 
+          To leave the accumulator unchanged for some items, make
+          `UPDATE` output `.` for them. The behavior when `UPDATE`
+          outputs `empty` is not guaranteed.
+
         examples:
           - program: 'reduce .[] as $item (0; . + $item)'
             input: '[1,2,3,4,5]'
             output: ['15']
+
+          - program: 'reduce .[] as $x ([]; if $x > .[-1] then . + [$x] else . end)'
+            input: '[1,3,2,5,4,6]'
+            output: ['[1,3,5,6]']
 
           - program: 'reduce .[] as [$i,$j] (0; . + $i * $j)'
             input: '[[1,2],[3,4],[5,6]]'
