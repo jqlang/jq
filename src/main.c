@@ -38,6 +38,7 @@ extern void jv_tsd_dtoa_ctx_init();
 #endif
 
 #include "jv.h"
+#include "jv_alloc.h"
 #include "jq.h"
 #include "util.h"
 #include "src/version.h"
@@ -614,13 +615,9 @@ int main(int argc, char* argv[]) {
   }
   jq_set_attr(jq, jv_string("JQ_LIBRARY_PATH"), lib_search_paths);
 
-  char *origin = strdup(argv[0]);
-  if (origin == NULL) {
-    fprintf(stderr, "jq: error: out of memory\n");
-    exit(1);
-  }
+  char *origin = jv_mem_strdup(argv[0]);
   jq_set_attr(jq, jv_string("JQ_ORIGIN"), jv_string(dirname(origin)));
-  free(origin);
+  jv_mem_free(origin);
 
   if (strchr(JQ_VERSION, '-') == NULL)
     jq_set_attr(jq, jv_string("VERSION_DIR"), jv_string(JQ_VERSION));
@@ -635,17 +632,13 @@ int main(int argc, char* argv[]) {
   if (!program) usage(2, 1);
 
   if (options & FROM_FILE) {
-    char *program_origin = strdup(program);
-    if (program_origin == NULL) {
-      perror("malloc");
-      exit(2);
-    }
+    char *program_origin = jv_mem_strdup(program);
 
     jv data = jv_load_file(program, 1);
     if (!jv_is_valid(data)) {
       data = jv_invalid_get_msg(data);
       fprintf(stderr, "jq: %s\n", jv_string_value(data));
-      free(program_origin);
+      jv_mem_free(program_origin);
       jv_free(data);
       ret = JQ_ERROR_SYSTEM;
       goto out;
@@ -653,7 +646,7 @@ int main(int argc, char* argv[]) {
     int len = jv_string_length_bytes(jv_copy(data));
     if ((size_t)len != strlen(jv_string_value(data))) {
       fprintf(stderr, "jq: program file contains NUL bytes\n");
-      free(program_origin);
+      jv_mem_free(program_origin);
       jv_free(data);
       ret = JQ_ERROR_SYSTEM;
       goto out;
@@ -667,7 +660,7 @@ int main(int argc, char* argv[]) {
                                         jv_string("JQ_BUILD_CONFIGURATION"),
                                         jv_string(JQ_CONFIG)); /* named arguments */
     compiled = jq_compile_args(jq, jv_string_value(data), jv_copy(program_arguments));
-    free(program_origin);
+    jv_mem_free(program_origin);
     jv_free(data);
   } else {
     jq_set_attr(jq, jv_string("PROGRAM_ORIGIN"), jq_realpath(jv_string("."))); // XXX is this good?
