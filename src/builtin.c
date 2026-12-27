@@ -2037,6 +2037,8 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
   }
   if (jv_get_kind(b) != JV_KIND_STRING)
     return ret_error2(a, b, jv_string("strftime/1 requires a string format"));
+  if (strlen(jv_string_value(b)) != (size_t)jv_string_length_bytes(jv_copy(b)))
+    return ret_error2(a, b, jv_string("strftime/1 cannot handle strings containing NUL"));
   struct tm tm;
   if (!jv2tm(a, &tm, 0))
     return ret_error(b, jv_string("strftime/1 requires parsed datetime inputs"));
@@ -2107,6 +2109,8 @@ static jv f_strflocaltime(jq_state *jq, jv a, jv b) {
   }
   if (jv_get_kind(b) != JV_KIND_STRING)
     return ret_error2(a, b, jv_string("strflocaltime/1 requires a string format"));
+  if (strlen(jv_string_value(b)) != (size_t)jv_string_length_bytes(jv_copy(b)))
+    return ret_error2(a, b, jv_string("strflocaltime/1 cannot handle strings containing NUL"));
   struct tm tm;
   if (!jv2tm(a, &tm, 1))
     return ret_error(b, jv_string("strflocaltime/1 requires parsed datetime inputs"));
