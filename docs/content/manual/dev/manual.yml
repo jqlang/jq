@@ -2348,6 +2348,11 @@ sections:
           `strptime` cannot parse the others -- there is no portable format
           specifier for week dates or for fractional seconds.
 
+          The `%s` specifier (seconds since the Unix epoch) may depend on
+          the local timezone setting, since many C libraries convert it as
+          local time.  Use `floor | tostring` instead of `strftime("%s")`
+          on a number, and `tonumber | gmtime` instead of `strptime("%s")`.
+
           jq may not support some or all of this date functionality on
           some systems. In particular, the `%u` and `%j` specifiers for
           `strptime(fmt)` are not supported on macOS.
