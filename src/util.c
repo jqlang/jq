@@ -973,6 +973,10 @@ recurse:
         case 'G':	/* The year corresponding to the ISO week
                  * number with century.
                  */
+            /* The first byte is skipped without being looked at, so
+             * there has to be one. */
+            if (*bp == '\0')
+                return NULL;
             do
                 bp++;
             while (isdigit(*bp));
@@ -1038,6 +1042,10 @@ recurse:
                     bp++;
 
             zname = bp;
+            /* The zone name below is matched with a lookahead, so there is
+             * nothing to match once the input has ended. */
+            if (*bp == '\0')
+                goto out;
             switch (*bp++) {
             case 'G':
                 if (*bp++ != 'M')
