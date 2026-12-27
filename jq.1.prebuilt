@@ -556,7 +556,7 @@ jq \'\.[] | \.name\'
 .IP "" 0
 .
 .SS "Parenthesis"
-Parenthesis work as a grouping operator just as in any typical programming language\.
+Parentheses work as a grouping operator just as in any typical programming language\. Since \fB|\fR binds more loosely than \fB,\fR, \fB\.a | \.b, \.c\fR means \fB\.a | (\.b, \.c)\fR; write \fB(\.a | \.b), \.c\fR to run \fB\.c\fR on the original input instead\. Grouping does not collect outputs: \fB(\.a, \.b)\fR still produces two values, unlike \fB[\.a, \.b]\fR\.
 .
 .IP "" 4
 .
@@ -565,6 +565,11 @@ Parenthesis work as a grouping operator just as in any typical programming langu
 jq \'(\. + 2) * 5\'
    1
 => 15
+
+jq \'(\.a | \.b), \.c\'
+   {"a":{"b":1,"c":9},"c":2}
+=> 1
+   2
 .
 .fi
 .

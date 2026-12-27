@@ -622,13 +622,20 @@ sections:
       - title: "Parenthesis"
         body: |
 
-          Parenthesis work as a grouping operator just as in any typical
-          programming language.
+          Parentheses work as a grouping operator just as in any typical
+          programming language. Since `|` binds more loosely than `,`,
+          `.a | .b, .c` means `.a | (.b, .c)`; write `(.a | .b), .c` to
+          run `.c` on the original input instead. Grouping does not
+          collect outputs: `(.a, .b)` still produces two values, unlike
+          `[.a, .b]`.
 
         examples:
           - program: '(. + 2) * 5'
             input: '1'
             output: ['15']
+          - program: '(.a | .b), .c'
+            input: '{"a":{"b":1,"c":9},"c":2}'
+            output: ['1', '2']
 
   - title: Types and Values
     body: |
