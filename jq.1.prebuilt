@@ -139,7 +139,7 @@ Use the given number of spaces (no more than 7) for indentation\.
 \fB\-\-unbuffered\fR:
 .
 .IP
-Flush the output after each JSON object is printed (useful if you\'re piping a slow data source into jq and piping jq\'s output elsewhere)\.
+Flush the output after printing each result (useful if you\'re piping a slow data source into jq and piping jq\'s output elsewhere)\.
 .
 .TP
 \fB\-\-stream\fR:

@@ -188,7 +188,7 @@ sections:
 
       * `--unbuffered`:
 
-        Flush the output after each JSON object is printed (useful if
+        Flush the output after printing each result (useful if
         you're piping a slow data source into jq and piping jq's
         output elsewhere).
 
