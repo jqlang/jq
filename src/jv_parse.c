@@ -800,10 +800,14 @@ jv jv_parser_next(struct jv_parser* p) {
     value = make_error(p, "%s at line %d, column %d", msg, p->line, p->column);
     parser_reset(p);
     if (!(p->flags & JV_PARSE_SEQ)) {
-      // We're not parsing a JSON text sequence; throw this buffer away.
-      // XXX We should fail permanently here.
-      p->curr_buf = 0;
-      p->curr_buf_pos = 0;
+      if (!(p->flags & JV_PARSE_STREAM_ERRORS)) {
+        // We're not parsing a JSON text sequence; throw this buffer away.
+        // XXX We should fail permanently here.
+        p->curr_buf = 0;
+        p->curr_buf_pos = 0;
+      }
+      // In --stream-errors mode errors are not fatal: keep the remaining
+      // buffer so parsing continues independently of buffer boundaries.
     } // Else ch must be RS; don't clear buf so we can start parsing again after this ch
     return value;
   } else if (p->curr_buf_is_partial) {
