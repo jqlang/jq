@@ -1,0 +1,35 @@
+#!/bin/sh
+
+. "${0%/*}/setup" "$@"
+
+if [ "$(echo '{"hi":"there"/*comment*/}' | $VALGRIND $Q $JQ --strip-comments '.hi')" != '"there"' ]; then
+	echo "C-style comment test failed"
+	exit 1
+fi
+
+if [ "$(printf '{"hi"://comment\n"there"}' | $VALGRIND $Q $JQ --strip-comments '.hi')" != '"there"' ]; then
+	echo "C++-style comment test failed"
+	exit 1
+fi
+
+if [ "$(printf '{"url":"https://example.com/a/*b*/"}' | $VALGRIND $Q $JQ --strip-comments '.url')" != '"https://example.com/a/*b*/"' ]; then
+	echo "Comment markers inside strings test failed"
+	exit 1
+fi
+
+if [ "$(printf '{/*key*/"hi"/*colon*/:/*value*/"there"}' | $VALGRIND $Q $JQ --strip-comments '.hi')" != '"there"' ]; then
+	echo "Comments between tokens test failed"
+	exit 1
+fi
+
+if [ "$(printf '{"hi":/* first line\nsecond line */"there"}' | $VALGRIND $Q $JQ --strip-comments '.hi')" != '"there"' ]; then
+	echo "Multiline block comment test failed"
+	exit 1
+fi
+
+if printf '{"hi":"there" /* unfinished' | $VALGRIND $Q $JQ --strip-comments '.' >/dev/null 2>&1; then
+	echo "Unterminated block comment test failed"
+	exit 1
+fi
+
+exit 0
