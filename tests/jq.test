@@ -1127,6 +1127,40 @@ label $out | . as [$a] ?// $b | {$a, $b}, break $out
 [7]
 [{"a":7,"b":null}]
 
+# break passes through try and ? to its label
+[label $out | try (1, break $out, 2) catch ., 3]
+null
+[1]
+
+[label $out | (1, break $out, 2)?, 3]
+null
+[1]
+
+[label $out | .[] | try (if . > 2 then break $out else . end) catch "caught"]
+[1,2,3,4]
+[1,2]
+
+[label $out | try (label $in | try (1, break $out, 2) catch ., 3) catch ., 4]
+null
+[1]
+
+[label $out | try (label $in | (1, break $in, 2)?, 3) catch ., 4]
+null
+[1,4]
+
+[label $out | try error("x") catch (., break $out), 1]
+null
+["x"]
+
+# errors that are not raised by break are still caught
+[label $out | try (1, error("x")) catch ., 2]
+null
+[1,"x",2]
+
+[try error({__jq: "x"}) catch ., try error({__jq: 0, a: 1}) catch .]
+null
+[{"__jq":"x"},{"__jq":0,"a":1}]
+
 . as $dot|any($dot[];not)
 [1,2,3,4,true,false,1,2,3,4,5]
 true
