@@ -162,7 +162,7 @@ block gen_const_global(jv constant, const char *name) {
          (OP_HAS_CONSTANT | OP_HAS_VARIABLE | OP_HAS_BINDING));
   inst* i = inst_new(STORE_GLOBAL);
   i->imm.constant = constant;
-  i->symbol = strdup(name);
+  i->symbol = jv_mem_strdup(name);
   i->any_unbound = 0;
   return inst_block(i);
 }
@@ -212,7 +212,7 @@ void inst_set_target(block b, block target) {
 block gen_op_unbound(opcode op, const char* name) {
   assert(opcode_describe(op)->flags & OP_HAS_BINDING);
   inst* i = inst_new(op);
-  i->symbol = strdup(name);
+  i->symbol = jv_mem_strdup(name);
   i->any_unbound = 1;
   return inst_block(i);
 }
@@ -561,7 +561,7 @@ block gen_function(const char* name, block formals, block body) {
     }
   }
   i->subfn = body;
-  i->symbol = strdup(name);
+  i->symbol = jv_mem_strdup(name);
   i->any_unbound = -1;
   i->nformals = nformals;
   i->arglist = formals;
@@ -1094,7 +1094,7 @@ block gen_cbinding(const struct cfunction* cfunctions, int ncfunctions, block co
   for (int cfunc=0; cfunc<ncfunctions; cfunc++) {
     inst* i = inst_new(CLOSURE_CREATE_C);
     i->imm.cfunc = &cfunctions[cfunc];
-    i->symbol = strdup(cfunctions[cfunc].name);
+    i->symbol = jv_mem_strdup(cfunctions[cfunc].name);
     i->nformals = cfunctions[cfunc].nargs - 1;
     i->any_unbound = 0;
     code = BLOCK(inst_block(i), code);
