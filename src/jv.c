@@ -824,7 +824,11 @@ static jvp_array* jvp_array_ptr(jv a) {
 }
 
 static jvp_array* jvp_array_alloc(unsigned size) {
-  jvp_array* a = jv_mem_alloc(sizeof(jvp_array) + sizeof(jv) * size);
+  // Fail as out of memory if the size overflows (on 32-bit platforms).
+  size_t bytes = (size_t)size > (SIZE_MAX - sizeof(jvp_array)) / sizeof(jv)
+    ? SIZE_MAX
+    : sizeof(jvp_array) + sizeof(jv) * (size_t)size;
+  jvp_array* a = jv_mem_alloc(bytes);
   a->refcnt.count = 1;
   a->length = 0;
   a->alloc_length = size;
