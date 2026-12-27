@@ -2196,6 +2196,22 @@ try strptime("%Y-%m-%d\u0000x") catch .
 "2015-03-05"
 "strptime/1 cannot handle strings containing NUL"
 
+try strftime("%Y\u0000%m") catch .
+0
+"strftime/1 cannot handle strings containing NUL"
+
+try strftime("%Y\u0000%m") catch .
+[2015,2,5,23,51,47,4,63]
+"strftime/1 cannot handle strings containing NUL"
+
+try strflocaltime("%Y\u0000%m") catch .
+0
+"strflocaltime/1 cannot handle strings containing NUL"
+
+try strflocaltime("%Y\u0000%m") catch .
+[2015,2,5,23,51,47,4,63]
+"strflocaltime/1 cannot handle strings containing NUL"
+
 [-3,-2,-1,0,1 | gmtime | mktime]
 null
 [-3,-2,-1,0,1]
