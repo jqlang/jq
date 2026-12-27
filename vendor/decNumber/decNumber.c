@@ -633,8 +633,18 @@ decNumber * decNumberFromString(decNumber *dn, const char chars[],
       } // at least one leading 0
 
     // Handle decimal point...
-    if (dotchar!=NULL && dotchar<last)  // non-trailing '.' found?
-      exponent-=(last-dotchar);         // adjust exponent
+    if (dotchar!=NULL && dotchar<last) { // non-trailing '.' found?
+      // The fractional digit count can exceed the range of Int, so the
+      // subtraction below could overflow.  Compute the adjusted exponent
+      // in a wider type; if it no longer fits an Int, park it at the
+      // out-of-range value used above and let the finalization code
+      // report the underflow.
+      const long long res=(long long)exponent-((long long)last-(long long)dotchar);
+      if (res<(long long)(-2147483647-1)) // adjusted exponent outside Int
+        exponent=-(Int)(DECNUMMAXE*2);
+       else
+        exponent=(Int)res;
+      }
     // [we can now ignore the .]
 
     // OK, the digits string is good.  Assemble in the decNumber, or in
