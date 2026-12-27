@@ -760,4 +760,12 @@ static void jv_test(void) {
     //jv_dump(jv_copy(o2), 0); printf("\n");
     jv_free(o2);
   }
+
+  {
+    jv msg = jv_string("boom");
+    jv x = jv_dump_string(jv_invalid_with_msg(jv_copy(msg)), JV_PRINT_INVALID);
+    assert(jv_equal(x, jv_string("<invalid:\"boom\">")));
+    assert(jv_get_refcnt(msg) == 1);
+    jv_free(msg);
+  }
 }
