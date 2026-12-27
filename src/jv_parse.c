@@ -678,6 +678,8 @@ static pfunc scan(struct jv_parser* p, char ch, jv* out) {
   presult answer = 0;
   p->last_ch_was_ws = 0;
   if (p->st == JV_PARSER_NORMAL) {
+    if (ch == '\036')
+      return "Unexpected record separator (RS); use --seq for JSON text sequences";
     chclass cls = classify(ch);
     if (cls == WHITESPACE)
       p->last_ch_was_ws = 1;
