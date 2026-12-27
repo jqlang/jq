@@ -447,8 +447,12 @@ jv binop_greatereq(jv a, jv b) {
   return order_cmp(a, b, CMP_OP_GREATEREQ);
 }
 
+static int is_boolean(jv x) {
+  return jv_get_kind(x) == JV_KIND_TRUE || jv_get_kind(x) == JV_KIND_FALSE;
+}
+
 static jv f_contains(jq_state *jq, jv a, jv b) {
-  if (jv_get_kind(a) == jv_get_kind(b)) {
+  if (jv_get_kind(a) == jv_get_kind(b) || (is_boolean(a) && is_boolean(b))) {
     int r = jv_contains(a, b);
     if (r < 0)
       return jv_invalid_with_msg(jv_string("Containment check too deep"));
@@ -1381,8 +1385,8 @@ static jv f_halt(jq_state *jq, jv input) {
 
 static jv f_halt_error(jq_state *jq, jv input, jv a) {
   if (jv_get_kind(a) != JV_KIND_NUMBER) {
-    jv_free(a);
-    return type_error(input, "halt_error/1: number required");
+    jv_free(input);
+    return type_error(a, "halt_error/1: number required");
   }
   jq_halt(jq, a, input);
   return jv_true();
@@ -1527,11 +1531,17 @@ static jv f_string_implode(jq_state *jq, jv a) {
       return type_error(n, "can't be imploded, unicode codepoint needs to be numeric");
     }
 
-    int nv = jv_number_value(n);
+    double d = jv_number_value(n);
     jv_free(n);
     // outside codepoint range or in utf16 surrogate pair range
-    if (nv < 0 || nv > 0x10FFFF || (nv >= 0xD800 && nv <= 0xDFFF))
+    int nv;
+    if (!(d >= 0 && d < 0x110000)) {
       nv = 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
+    } else {
+      nv = (int)d;
+      if (nv >= 0xD800 && nv <= 0xDFFF)
+        nv = 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
+    }
     s = jv_string_append_codepoint(s, nv);
     if (!jv_is_valid(s)) break;
   }
@@ -1587,7 +1597,7 @@ static jv f_stderr(jq_state *jq, jv input) {
 }
 
 static jv tm2jv(struct tm *tm, double fsecs) {
-  return JV_ARRAY(jv_number(tm->tm_year + 1900),
+  return JV_ARRAY(jv_number(tm->tm_year + 1900.0),
                   jv_number(tm->tm_mon),
                   jv_number(tm->tm_mday),
                   jv_number(tm->tm_hour),
@@ -1676,8 +1686,8 @@ static void set_tm_wday(struct tm *tm) {
    * Tested against gmtime() for every date from 1600-01-01 through
    * 2400-12-31.
    */
-  int century = (1900 + tm->tm_year) / 100;
-  int year = (1900 + tm->tm_year) % 100;
+  int century = (1900LL + tm->tm_year) / 100;
+  int year = (1900LL + tm->tm_year) % 100;
   if (tm->tm_mon < 2 && --year < 0) {
     year += 100;
     century--;
@@ -1709,7 +1719,7 @@ static void set_tm_wday(struct tm *tm) {
 static void set_tm_yday(struct tm *tm) {
   static const int d[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
   int mon = tm->tm_mon;
-  int year = 1900 + tm->tm_year;
+  long long year = 1900LL + tm->tm_year;
   int leap_day = 0;
   if (tm->tm_mon > 1 &&
       ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)))
@@ -1739,6 +1749,10 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
 
   const char *input = jv_string_value(a);
   const char *fmt = jv_string_value(b);
+  if (strlen(input) != (size_t)jv_string_length_bytes(jv_copy(a)) ||
+      strlen(fmt) != (size_t)jv_string_length_bytes(jv_copy(b))) {
+    return ret_error2(a, b, jv_string("strptime/1 cannot handle strings containing NUL"));
+  }
   const char *end = strptime(input, fmt, &tm);
   if (end == NULL || (*end != '\0' && !isspace((unsigned char)*end))) {
     return ret_error2(a, b, jv_string_fmt("date \"%s\" does not match format \"%s\"", input, fmt));

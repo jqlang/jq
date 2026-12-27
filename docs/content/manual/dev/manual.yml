@@ -132,9 +132,9 @@ sections:
 
       * `--compact-output` / `-c`:
 
-        By default, jq pretty-prints JSON output. Using this option
-        will result in more compact output by instead putting each
-        JSON object on a single line.
+        By default, jq pretty-prints JSON output. With this option,
+        jq prints each output value on a single line, so `.foo, .bar`
+        still prints two lines, while `[.foo, .bar]` prints one.
 
       * `--raw-output` / `-r`:
 
@@ -207,8 +207,8 @@ sections:
 
         Like `--stream`, but invalid JSON inputs yield array values
         where the first element is the error and the second is a path.
-        For example, `["a",n]` produces `["Invalid literal at line 1,
-        column 7",[1]]`.
+        For example, `["a",n]` produces `[[0],"a"]` and then
+        `["Invalid numeric literal at line 1, column 7",[1]]`.
 
         Implies `--stream`.  Invalid JSON inputs produce no error values
         when `--stream` without `--stream-errors`.
@@ -221,8 +221,8 @@ sections:
         output and an ASCII LF (line feed) is printed after every
         output.  Input JSON texts that fail to parse are ignored (but
         warned about), discarding all subsequent input until the next
-        RS.  This mode also parses the output of jq without the `--seq`
-        option.
+        RS.  Input before the first RS is skipped, so this mode does not
+        parse the output of jq without the `--seq` option.
 
       * `-f` / `--from-file`:
 
@@ -2348,6 +2348,11 @@ sections:
           `strptime` cannot parse the others -- there is no portable format
           specifier for week dates or for fractional seconds.
 
+          The `%s` specifier (seconds since the Unix epoch) may depend on
+          the local timezone setting, since many C libraries convert it as
+          local time.  Use `floor | tostring` instead of `strftime("%s")`
+          on a number, and `tonumber | gmtime` instead of `strptime("%s")`.
+
           jq may not support some or all of this date functionality on
           some systems. In particular, the `%u` and `%j` specifiers for
           `strptime(fmt)` are not supported on macOS.
@@ -3389,9 +3394,13 @@ sections:
       `significand` `sin` `sinh` `sqrt` `tan` `tanh` `tgamma` `trunc`
       `y0` `y1`.
 
+      One-input C math functions that output an array of two numbers:
+      `frexp` (`[mantissa, exponent]`), `lgamma_r` (`[lgamma, sign of
+      gamma]`) and `modf` (`[fractional part, integer part]`).
+
       Two-input C math functions: `atan2` `copysign` `drem` `fdim`
-      `fmax` `fmin` `fmod` `frexp` `hypot` `jn` `ldexp` `modf`
-      `nextafter` `nexttoward` `pow` `remainder` `scalb` `scalbln` `yn`.
+      `fmax` `fmin` `fmod` `hypot` `jn` `ldexp` `nextafter`
+      `nexttoward` `pow` `remainder` `scalb` `scalbln` `yn`.
 
       Three-input C math functions: `fma`.
 

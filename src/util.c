@@ -410,11 +410,8 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
         state->buf_valid_len = i;
       } else if (p == NULL) {
         state->buf_valid_len = max_gets_len - 1;
-        char *end = state->buf + state->buf_valid_len;
-        int len = 0;
-        if (jvp_utf8_backtrack(end - 1, state->buf, &len) && len > 0) {
-          state->buf_valid_len += fread(end, 1, len, state->current_input);
-        }
+        state->buf_valid_len += jvp_utf8_read_rest(state->buf, state->buf_valid_len,
+                                                   state->current_input);
       } else {
         state->buf_valid_len = (p - state->buf) + 1;
       }

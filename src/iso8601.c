@@ -231,15 +231,15 @@ static int parse_date(iso8601_scanner *s, int64_t *days, int *extended) {
 }
 
 /*
- * Parses the time of day, storing the seconds since midnight in *secs.  A
- * time of "24:00:00" is midnight of the following day, which *carry reports.
+ * Keep whole and fractional seconds separate until after applying the UTC
+ * offset.  "24:00:00" is midnight of the following day (86400 seconds).
  *
  * The minutes and seconds may be omitted, in which case the decimal fraction
  * belongs to the lowest component that is present -- "23,5" is half past 23
  * -- so *unit* records how many seconds that component is worth.
  */
-static int parse_time(iso8601_scanner *s, int extended, double *secs,
-                      int64_t *carry) {
+static int parse_time(iso8601_scanner *s, int extended, int *secs,
+                      double *frac) {
   int hh, mm = 0, ss = 0, unit = 3600;
 
   if (!scan_digits(s, 2, &hh))
@@ -255,40 +255,39 @@ static int parse_time(iso8601_scanner *s, int extended, double *secs,
     }
   }
 
-  double frac = 0;
+  uint64_t num = 0, scale = 1;
   if (scan_peek(s) == '.' || scan_peek(s) == ',') {
-    static const double pow10[] = {
-      1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7,
-      1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15
-    };
     s->p++;
     if (scan_count_digits(s) == 0)
       return 0;
-    uint64_t num = 0;
     int digits = 0;
     while (scan_peek(s) >= '0' && scan_peek(s) <= '9') {
       if (digits < 15) {
         num = num * 10 + (uint64_t)(*s->p - '0');
+        scale *= 10;
         digits++;
       }
       s->p++;
     }
-    frac = (double)num / pow10[digits];
   }
 
-  *carry = 0;
   if (hh == 24) {
-    if (mm != 0 || ss != 0 || frac != 0)
+    if (mm != 0 || ss != 0 || num != 0)
       return 0;
-    hh = 0;
-    *carry = 1;
   } else if (hh > 24 || mm > 59 || ss > 60) {
     return 0;
   } else if (ss == 60) {
     ss = 59;
   }
 
-  *secs = hh * 3600 + mm * 60 + ss + frac * unit;
+  *secs = hh * 3600 + mm * 60 + ss;
+  *frac = 0;
+  if (num) {
+    /* At most 15 digits times 3600 fits in uint64_t. */
+    num *= unit;
+    *secs += (int)(num / scale);
+    *frac = (double)(num % scale) / scale;
+  }
   return 1;
 }
 
@@ -321,9 +320,9 @@ static int parse_offset(iso8601_scanner *s, int *offset) {
 
 int iso8601_parse(const char *buf, size_t len, double *out) {
   iso8601_scanner s = {buf, buf + len};
-  int64_t days, carry = 0;
-  int extended, offset = 0, sep;
-  double secs = 0;
+  int64_t days;
+  int extended, offset = 0, sep, secs = 0;
+  double frac = 0;
 
   if (!parse_date(&s, &days, &extended))
     return 0;
@@ -331,12 +330,12 @@ int iso8601_parse(const char *buf, size_t len, double *out) {
   sep = scan_peek(&s);
   if (sep == 'T' || sep == 't' || sep == ' ') {
     s.p++;
-    if (!parse_time(&s, extended, &secs, &carry) || !parse_offset(&s, &offset))
+    if (!parse_time(&s, extended, &secs, &frac) || !parse_offset(&s, &offset))
       return 0;
   }
   if (!scan_at_end(&s))
     return 0;
 
-  *out = (double)(days + carry) * 86400.0 + secs - offset;
+  *out = (double)(days * 86400 + secs - offset) + frac;
   return 1;
 }
