@@ -556,10 +556,7 @@ jq \'\.[] | \.name\'
 .IP "" 0
 .
 .SS "Parenthesis"
-Parentheses group a filter without changing its input or collecting its outputs\. Inside \fB(\.a | \.b)\fR, the pipe passes the result of \fB\.a\fR to \fB\.b\fR\. In \fB(\.a | \.b), \.c\fR, the comma runs both branches on the same original input, so \fB\.c\fR reads from the original object\.
-.
-.P
-A grouped filter can still produce multiple results\. Compare \fB(\.a, \.c)\fR, which emits two values, with \fB[\.a, \.c]\fR, which collects them into one array\.
+Parentheses work as a grouping operator just as in any typical programming language\. Since \fB|\fR binds more loosely than \fB,\fR, \fB\.a | \.b, \.c\fR means \fB\.a | (\.b, \.c)\fR; write \fB(\.a | \.b), \.c\fR to run \fB\.c\fR on the original input instead\. Grouping does not collect outputs: \fB(\.a, \.b)\fR still produces two values, unlike \fB[\.a, \.b]\fR\.
 .
 .IP "" 4
 .
@@ -573,15 +570,6 @@ jq \'(\.a | \.b), \.c\'
    {"a":{"b":1,"c":9},"c":2}
 => 1
    2
-
-jq \'(\.a, \.c)\'
-   {"a":1,"c":2}
-=> 1
-   2
-
-jq \'[\.a, \.c]\'
-   {"a":1,"c":2}
-=> [1,2]
 .
 .fi
 .
