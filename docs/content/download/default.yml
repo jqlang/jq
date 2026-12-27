@@ -173,6 +173,12 @@ body:
          or
          [i386](https://github.com/jqlang/jq/releases/download/jq-1.4/jq-solaris11-32).
 
+      ### SCO OpenServer
+
+       * SCO Expert provides a
+         [prebuilt package](https://github.com/scoexpert/jq-for-SCO-OpenServer-5)
+         for SCO OpenServer 5 (x86).
+
       ### Windows
 
        * Use [winget](https://learn.microsoft.com/en-us/windows/package-manager/winget/)
