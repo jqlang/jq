@@ -364,6 +364,17 @@ else
   cmp $d/out $d/expected
 fi
 
+# ASCII output does not waive the NUL check for --raw-output0.
+printf '"a"\0' > $d/expected
+if printf '%s' '["a", "c\u0000d", "b"]' | $VALGRIND $Q $JQ --raw-output0 --ascii-output '.[]' > $d/out; then
+  echo "Should exit error on string containing NUL with --raw-output0 and --ascii-output" 1>&2
+  exit 1
+elif [ $? -ne 5 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
+
 # An error on an earlier input must not be hidden by a later successful one (#3745)
 echo 0.5 > $d/expected
 if printf '0\n2\n' | $VALGRIND $Q $JQ '1 / .' > $d/out 2>/dev/null; then
