@@ -2154,6 +2154,14 @@ null
 null
 [1900,0,1,10,15,0,1,0]
 
+try strptime("%Y-%m-%d") catch .
+"2015-03-05\u0000x"
+"strptime/1 cannot handle strings containing NUL"
+
+try strptime("%Y-%m-%d\u0000x") catch .
+"2015-03-05"
+"strptime/1 cannot handle strings containing NUL"
+
 [-3,-2,-1,0,1 | gmtime | mktime]
 null
 [-3,-2,-1,0,1]

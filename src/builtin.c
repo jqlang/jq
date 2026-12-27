@@ -1749,6 +1749,10 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
 
   const char *input = jv_string_value(a);
   const char *fmt = jv_string_value(b);
+  if (strlen(input) != (size_t)jv_string_length_bytes(jv_copy(a)) ||
+      strlen(fmt) != (size_t)jv_string_length_bytes(jv_copy(b))) {
+    return ret_error2(a, b, jv_string("strptime/1 cannot handle strings containing NUL"));
+  }
   const char *end = strptime(input, fmt, &tm);
   if (end == NULL || (*end != '\0' && !isspace((unsigned char)*end))) {
     return ret_error2(a, b, jv_string_fmt("date \"%s\" does not match format \"%s\"", input, fmt));
