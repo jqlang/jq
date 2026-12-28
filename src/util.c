@@ -410,11 +410,8 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
         state->buf_valid_len = i;
       } else if (p == NULL) {
         state->buf_valid_len = max_gets_len - 1;
-        char *end = state->buf + state->buf_valid_len;
-        int len = 0;
-        if (jvp_utf8_backtrack(end - 1, state->buf, &len) && len > 0) {
-          state->buf_valid_len += fread(end, 1, len, state->current_input);
-        }
+        state->buf_valid_len += jvp_utf8_read_rest(state->buf, state->buf_valid_len,
+                                                   state->current_input);
       } else {
         state->buf_valid_len = (p - state->buf) + 1;
       }
@@ -976,6 +973,10 @@ recurse:
         case 'G':	/* The year corresponding to the ISO week
                  * number with century.
                  */
+            /* The first byte is skipped without being looked at, so
+             * there has to be one. */
+            if (*bp == '\0')
+                return NULL;
             do
                 bp++;
             while (isdigit(*bp));
@@ -1041,6 +1042,10 @@ recurse:
                     bp++;
 
             zname = bp;
+            /* The zone name below is matched with a lookahead, so there is
+             * nothing to match once the input has ended. */
+            if (*bp == '\0')
+                goto out;
             switch (*bp++) {
             case 'G':
                 if (*bp++ != 'M')

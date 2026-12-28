@@ -7,7 +7,6 @@
 #include "jv_dtoa.h"
 #include "jv_unicode.h"
 #include "jv_alloc.h"
-#include "jv_dtoa.h"
 
 typedef const char* presult;
 
@@ -246,7 +245,7 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
 
   switch (ch) {
   case '[':
-    if (jv_is_valid(p->next))
+    if (jv_is_valid(p->next) || p->last_seen == JV_LAST_VALUE)
       return "Expected a separator between values";
     if (p->last_seen == JV_LAST_OPEN_OBJECT)
       // Looks like {["foo"]}
@@ -286,7 +285,7 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
 
   case ':':
     last = jv_invalid();
-    if (p->stacklen == 0 || jv_get_kind(last = jv_array_get(jv_copy(p->path), p->stacklen - 1)) == JV_KIND_NUMBER) {
+    if (p->stacklen == 0 || jv_get_kind(last = jv_array_get(jv_copy(p->path), p->stacklen - 1)) != JV_KIND_NULL) {
       jv_free(last);
       return "':' not as part of an object";
     }
@@ -679,6 +678,8 @@ static pfunc scan(struct jv_parser* p, char ch, jv* out) {
   presult answer = 0;
   p->last_ch_was_ws = 0;
   if (p->st == JV_PARSER_NORMAL) {
+    if (ch == '\036')
+      return "Unexpected record separator (RS); use --seq for JSON text sequences";
     chclass cls = classify(ch);
     if (cls == WHITESPACE)
       p->last_ch_was_ws = 1;
@@ -722,7 +723,6 @@ static pfunc scan(struct jv_parser* p, char ch, jv* out) {
 struct jv_parser* jv_parser_new(int flags) {
   struct jv_parser* p = jv_mem_alloc(sizeof(struct jv_parser));
   parser_init(p, flags);
-  p->flags = flags;
   return p;
 }
 
@@ -801,10 +801,14 @@ jv jv_parser_next(struct jv_parser* p) {
     value = make_error(p, "%s at line %d, column %d", msg, p->line, p->column);
     parser_reset(p);
     if (!(p->flags & JV_PARSE_SEQ)) {
-      // We're not parsing a JSON text sequence; throw this buffer away.
-      // XXX We should fail permanently here.
-      p->curr_buf = 0;
-      p->curr_buf_pos = 0;
+      if (!(p->flags & JV_PARSE_STREAM_ERRORS)) {
+        // We're not parsing a JSON text sequence; throw this buffer away.
+        // XXX We should fail permanently here.
+        p->curr_buf = 0;
+        p->curr_buf_pos = 0;
+      }
+      // In --stream-errors mode errors are not fatal: keep the remaining
+      // buffer so parsing continues independently of buffer boundaries.
     } // Else ch must be RS; don't clear buf so we can start parsing again after this ch
     return value;
   } else if (p->curr_buf_is_partial) {

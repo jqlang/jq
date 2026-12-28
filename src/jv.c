@@ -824,7 +824,11 @@ static jvp_array* jvp_array_ptr(jv a) {
 }
 
 static jvp_array* jvp_array_alloc(unsigned size) {
-  jvp_array* a = jv_mem_alloc(sizeof(jvp_array) + sizeof(jv) * size);
+  // Fail as out of memory if the size overflows (on 32-bit platforms).
+  size_t bytes = (size_t)size > (SIZE_MAX - sizeof(jvp_array)) / sizeof(jv)
+    ? SIZE_MAX
+    : sizeof(jvp_array) + sizeof(jv) * (size_t)size;
+  jvp_array* a = jv_mem_alloc(bytes);
   a->refcnt.count = 1;
   a->length = 0;
   a->alloc_length = size;
@@ -1461,11 +1465,17 @@ jv jv_string_implode(jv j) {
   for (i = 0; i < len; i++) {
     jv n = jv_array_get(jv_copy(j), i);
     assert(JVP_HAS_KIND(n, JV_KIND_NUMBER));
-    int nv = jv_number_value(n);
+    double d = jv_number_value(n);
     jv_free(n);
     // outside codepoint range or in utf16 surrogate pair range
-    if (nv < 0 || nv > 0x10FFFF || (nv >= 0xD800 && nv <= 0xDFFF))
+    int nv;
+    if (!(d >= 0 && d < 0x110000)) {
       nv = 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
+    } else {
+      nv = (int)d;
+      if (nv >= 0xD800 && nv <= 0xDFFF)
+        nv = 0xFFFD; // U+FFFD REPLACEMENT CHARACTER
+    }
     s = jv_string_append_codepoint(s, nv);
     if (!jv_is_valid(s)) break;
   }
@@ -1848,7 +1858,6 @@ static int jvp_object_contains(jv a, jv b, int depth) {
 /*
  * Objects (public interface)
  */
-#define DEFAULT_OBJECT_SIZE 8
 jv jv_object(void) {
   return jvp_object_new(8);
 }
@@ -2102,6 +2111,7 @@ static int jvp_equal(jv a, jv b, int depth) {
   } else if (JVP_IS_ALLOCATED(a) &&
              JVP_IS_ALLOCATED(b) &&
              a.kind_flags == b.kind_flags &&
+             a.offset == b.offset &&
              a.size == b.size &&
              a.u.ptr == b.u.ptr) {
     r = 1;

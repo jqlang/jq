@@ -27,6 +27,25 @@ const char* jvp_utf8_backtrack(const char* start, const char* min, int *missing_
   return start;
 }
 
+// If the len > 0 bytes in buf end in the middle of a codepoint, reads the rest
+// of it from file.  buf must have room for 3 more bytes.  Stops at a byte that
+// does not continue the codepoint, as it may be a newline or start another
+// codepoint.  Returns the number of bytes added.
+size_t jvp_utf8_read_rest(char* buf, size_t len, FILE* file) {
+  char* end = buf + len;
+  int missing = 0;
+  jvp_utf8_backtrack(end - 1, buf, &missing);
+  int c;
+  while (missing-- > 0 && (c = getc(file)) != EOF) {
+    if (utf8_coding_length[(unsigned char)c] != UTF8_CONTINUATION_BYTE) {
+      ungetc(c, file);
+      break;
+    }
+    *end++ = c;
+  }
+  return end - (buf + len);
+}
+
 // The rest of jvp_utf8_next(), for a first byte that is not ASCII.
 const char* jvp_utf8_next_multibyte(const char* in, const char* end, int* codepoint_ret) {
   assert(in < end);

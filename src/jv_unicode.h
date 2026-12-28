@@ -2,8 +2,10 @@
 #define JV_UNICODE_H
 
 #include <assert.h>
+#include <stdio.h>
 
 const char* jvp_utf8_backtrack(const char* start, const char* min, int *missing_bytes);
+size_t jvp_utf8_read_rest(char* buf, size_t len, FILE* file);
 const char* jvp_utf8_next_multibyte(const char* in, const char* end, int* codepoint);
 int jvp_utf8_is_valid(const char* in, const char* end);
 

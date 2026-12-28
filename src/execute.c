@@ -842,6 +842,7 @@ jv jq_next(jq_state *jq) {
     }
 
     case TRY_BEGIN:
+    case LABEL_BEGIN:
       stack_save(jq, pc - 1, stack_get_pos(jq));
       pc++; // skip handler offset this time
       break;
@@ -850,7 +851,8 @@ jv jq_next(jq_state *jq) {
       stack_save(jq, pc - 1, stack_get_pos(jq));
       break;
 
-    case ON_BACKTRACK(TRY_BEGIN): {
+    case ON_BACKTRACK(TRY_BEGIN):
+    case ON_BACKTRACK(LABEL_BEGIN): {
       if (!raising) {
         /*
          * `try EXP ...` -- EXP backtracked (e.g., EXP was `empty`), so we
@@ -874,6 +876,10 @@ jv jq_next(jq_state *jq) {
         goto do_backtrack;
       }
       jv_free(e);
+
+      // Propagate break's control-flow error to its label.
+      if (opcode == ON_BACKTRACK(TRY_BEGIN) && is_break_error(jv_copy(jq->error)))
+        goto do_backtrack;
 
       /*
        * Else we caught an error containing a non-error value, so we jump to

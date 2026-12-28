@@ -291,7 +291,7 @@ static int process_dependencies(jq_state *jq, jv jq_origin, jv lib_origin, block
         continue;
       }
       jv emsg = jv_invalid_get_msg(resolved);
-      jq_report_error(jq, jv_string_fmt("jq: error: %s\n",jv_string_value(emsg)));
+      jq_report_error(jq, jv_string_fmt("jq: error: %s",jv_string_value(emsg)));
       jv_free(emsg);
       jv_free(deps);
       jv_free(jq_origin);
@@ -347,7 +347,7 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
   jv data;
   for (struct loading_lib *l = lib_state->loading; l; l = l->next) {
     if (strcmp(l->name, jv_string_value(lib_path)) == 0) {
-      jq_report_error(jq, jv_string_fmt("jq: error: circular import of %s\n",
+      jq_report_error(jq, jv_string_fmt("jq: error: circular import of %s",
                                         jv_string_value(lib_path)));
       *out_block = gen_noop();
       jv_free(lib_path);
@@ -366,7 +366,7 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
         data = jv_invalid_get_msg(data);
       else
         data = jv_string("unknown error");
-      jq_report_error(jq, jv_string_fmt("jq: error loading data file %s: %s\n", jv_string_value(lib_path), jv_string_value(data)));
+      jq_report_error(jq, jv_string_fmt("jq: error loading data file %s: %s", jv_string_value(lib_path), jv_string_value(data)));
       nerrors++;
     }
   } else if (is_data) {
@@ -374,7 +374,7 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
     program = gen_const_global(jv_copy(data), as);
     state_idx = lib_state->ct++;
     lib_state->entries = jv_mem_reallocarray(lib_state->entries, lib_state->ct, sizeof(struct lib_entry));
-    lib_state->entries[state_idx].name = strdup(jv_string_value(lib_path));
+    lib_state->entries[state_idx].name = jv_mem_strdup(jv_string_value(lib_path));
     lib_state->entries[state_idx].def = program;
   } else {
     // import "foo" as bar;
@@ -388,11 +388,11 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
       // so it can borrow the path string.
       struct loading_lib loading = { jv_string_value(lib_path), lib_state->loading };
       lib_state->loading = &loading;
-      char *lib_origin = strdup(jv_string_value(lib_path));
+      char *lib_origin = jv_mem_strdup(jv_string_value(lib_path));
       nerrors += process_dependencies(jq, jq_get_jq_origin(jq),
                                       jv_string(dirname(lib_origin)),
                                       &program, lib_state);
-      free(lib_origin);
+      jv_mem_free(lib_origin);
       lib_state->loading = loading.next;
       program = block_bind_self(program, OP_IS_CALL_PSEUDO);
       // Register the library only once its dependencies have been processed,
@@ -401,7 +401,7 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
       // rather than loading and diagnosing the same library again.
       state_idx = lib_state->ct++;
       lib_state->entries = jv_mem_reallocarray(lib_state->entries, lib_state->ct, sizeof(struct lib_entry));
-      lib_state->entries[state_idx].name = strdup(jv_string_value(lib_path));
+      lib_state->entries[state_idx].name = jv_mem_strdup(jv_string_value(lib_path));
       lib_state->entries[state_idx].def = program;
     }
   }
@@ -468,7 +468,7 @@ int load_program(jq_state *jq, struct locfile* src, block *out_block) {
   nerrors = process_dependencies(jq, jq_get_jq_origin(jq), jq_get_prog_origin(jq), &program, &lib_state);
   block libs = gen_noop();
   for (uint64_t i = 0; i < lib_state.ct; ++i) {
-    free(lib_state.entries[i].name);
+    jv_mem_free(lib_state.entries[i].name);
     if (nerrors == 0 && !block_is_const(lib_state.entries[i].def))
       libs = block_join(libs, lib_state.entries[i].def);
     else

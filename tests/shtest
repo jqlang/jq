@@ -48,6 +48,22 @@ printf 'a\0b\nc\0d\ne' > $d/input
 $VALGRIND $Q $JQ -Rse '. == "a\u0000b\nc\u0000d\ne"' $d/input
 $VALGRIND $Q $JQ -Rne '[inputs] == ["a\u0000b", "c\u0000d", "e"]' $d/input
 
+# An incomplete UTF-8 sequence at the end of the read buffer does not hide the
+# newline that follows it
+for bytes in '\351' '\351x' '\360' '\360\237' '\360\237\230'; do
+  { head -c 4090 /dev/zero | tr '\0' x; printf "$bytes"'\nb\n'; } > $d/input
+  $VALGRIND $Q $JQ -Rne '[inputs | [. == "b", input_line_number]] ==
+    [[false, 1], [true, 2]]' $d/input
+done
+{ head -c 4090 /dev/zero | tr '\0' x; printf '\351\342\202\254'; } > $d/input
+$VALGRIND $Q $JQ -Rse '.[4090:] == "\ufffd\u20ac"' $d/input
+{ head -c 4095 /dev/zero | tr '\0' x; printf '\351\342\202\254'; } > $d/input
+$VALGRIND $Q $JQ -ne --rawfile a $d/input '$a[4095:] == "\ufffd\u20ac"'
+
+printf 'A\r\nB\r\n' > $d/input
+$VALGRIND $Q $JQ -Rse '. == "A\r\nB\r\n"' $d/input
+$VALGRIND $Q $JQ -Rse '. == "A\r\nB\r\n"' < $d/input
+
 ## Test constant folding
 nref=$($VALGRIND $Q $JQ -n --debug-dump-disasm '"foo"' | wc -l)
 for exp in '1+1' '1-1' '2*3' '9/3' '9%3' '9==3' '9!=3' \
@@ -282,6 +298,16 @@ if printf '\000' | $JQ '.' > $d/out 2>&1; then
 fi
 cmp $d/out $d/expected
 
+# Without --seq, an RS outside of a string suggests using the option (#3156)
+cat > $d/expected <<EOF
+jq: parse error: Unexpected record separator (RS); use --seq for JSON text sequences at line 2, column 1
+EOF
+if printf '{"a":1}\n\036{"b":2}\n' | $JQ . > /dev/null 2> $d/out; then
+  printf 'Error expected but jq exited successfully\n' 1>&2
+  exit 2
+fi
+cmp $d/out $d/expected
+
 ## Test --exit-status
 data='{"i": 1}\n{"i": 2}\n{"i": 3}\n'
 printf "$data" | $JQ --exit-status 'select(.i==1)' > /dev/null 2>&1
@@ -412,6 +438,37 @@ for code in 7 0; do
   fi
 done
 
+# An input file that cannot be opened must not stop jq from processing the
+# inputs after it; jq used to process one more value and drop the rest
+printf '1\n2\n' > $d/input
+printf '1\n2\n' > $d/expected
+if $VALGRIND $Q $JQ . $d/does-not-exist $d/input > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an input file cannot be opened" 1>&2
+  exit 1
+elif [ $? -ne 2 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
+printf '1\n2\n1\n2\n' > $d/expected
+if $VALGRIND $Q $JQ . $d/input $d/does-not-exist $d/input > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an input file cannot be opened" 1>&2
+  exit 1
+elif [ $? -ne 2 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
+printf '"1"\n"2"\n' > $d/expected
+if $VALGRIND $Q $JQ -R . $d/does-not-exist $d/input > $d/out 2>/dev/null; then
+  echo "Should exit non-zero when an input file cannot be opened" 1>&2
+  exit 1
+elif [ $? -ne 2 ]; then
+  echo "Invalid error code" 1>&2
+  exit 1
+fi
+cmp $d/out $d/expected
+
 # Regression tests for #3194
 echo 42 > $d/expected
 $JQ -nn 42 > $d/out 2>&1
@@ -451,6 +508,15 @@ diff $d/out0 $d/out1
 printf '["Unfinished JSON term at EOF at line 1, column 1",[0]]\n' > $d/expected
 printf '[' | $VALGRIND $Q $JQ --stream-errors -c . > $d/out 2>&1
 diff $d/out $d/expected
+
+# --stream-errors continues with the rest of the buffer after a parse error
+cat > $d/expected <<EOF
+[[0],1]
+["Expected value before ',' at line 1, column 4",[1]]
+["Unmatched ']' at the top-level at line 1, column 6",[]]
+EOF
+printf '[1,,2]' | $VALGRIND $Q $JQ --stream-errors -c . > $d/out 2>&1
+cmp $d/out $d/expected
 
 
 ## XXX This test can be moved to tests/all.test _now_
@@ -504,6 +570,47 @@ echo '{["a","b"]}' | $JQ --stream > /dev/null 2> $d/err || true
 grep "Expected string key after '{', not '\\['" $d/err > /dev/null
 echo '{"x":"y",["a","b"]}' | $JQ --stream > /dev/null 2> $d/err || true
 grep "Expected string key after ',' in object, not '\\['" $d/err > /dev/null
+
+## Regression tests for streaming parser missing separators and misplaced colons
+for input in '[[] []]' '[{} []]' '[[1][2]]' '{"a": [] []}' '{"a": {} []}'; do
+  ret=0
+  printf '%s\n' "$input" | $VALGRIND $Q $JQ --stream > /dev/null 2> $d/err || ret=$?
+  [ "$ret" -eq 5 ]
+  grep 'Expected a separator between values' $d/err > /dev/null
+done
+for input in '{"a": "b": 1}' '{"a": 1: 2}' '{"a": {"x":1}: 2}' '{"a": []: 2}'; do
+  ret=0
+  printf '%s\n' "$input" | $VALGRIND $Q $JQ --stream > /dev/null 2> $d/err || ret=$?
+  [ "$ret" -eq 5 ]
+  grep "':' not as part of an object" $d/err > /dev/null
+done
+# Top-level multi-value stream must still work when stacklen drops to 0
+cat > $d/expected <<'EOF'
+[[],[]]
+[[0],1]
+[[0]]
+[[],{}]
+[["a"],[]]
+[["a"]]
+EOF
+printf '[] [1] {} {"a":[]}\n' | $VALGRIND $Q $JQ -c --stream . > $d/out
+cmp $d/out $d/expected
+# Verify --stream-errors reports the path and column for a misplaced colon
+cat > $d/expected <<'EOF'
+["':' not as part of an object at line 1, column 10",["a"]]
+["Unmatched '}' at the top-level at line 1, column 13",[]]
+EOF
+printf '{"a": "b": 1}\n' | $VALGRIND $Q $JQ -c --stream-errors . > $d/out
+cmp $d/out $d/expected
+# Verify --stream-errors reports the path and column for a missing separator
+cat > $d/expected <<'EOF'
+[[0],[]]
+["Expected a separator between values at line 1, column 5",[0]]
+["Unmatched ']' at the top-level at line 1, column 6",[]]
+["Unmatched ']' at the top-level at line 1, column 7",[]]
+EOF
+printf '[[] []]\n' | $VALGRIND $Q $JQ -c --stream-errors . > $d/out
+cmp $d/out $d/expected
 
 # debug, stderr
 $VALGRIND $Q $JQ -n '"test", {} | debug, stderr' >/dev/null
@@ -713,6 +820,30 @@ if ! grep -q "circular import" $d/out; then
     echo "Expected circular import error" 1>&2
     exit 1
 fi
+
+# Module errors should not be followed by an empty line
+cat > $d/expected <<EOF
+jq: error: module not found: nonexist
+jq: 1 compile error
+jq: error: Relative paths to modules may not traverse to parent directories (a/../b)
+jq: 1 compile error
+jq: error: circular import of cycle_self.jq
+jq: 1 compile error
+jq: error loading data file bad.json: Unfinished JSON term at EOF at line 1, column 1
+jq: 1 compile error
+EOF
+printf '{' > $d/bad.json
+: > $d/out
+for prog in 'import "nonexist" as x; .' 'import "a/../b" as x; .' \
+            'import "cycle_self" as s; .' 'import "bad" as $b; .'; do
+  if $VALGRIND $Q $JQ -L "$mods" -L "$d" -n "$prog" 2>> $d/out; then
+    echo "Module error expected for: $prog" 1>&2
+    exit 1
+  fi
+done
+sed -e 's|circular import of .*[/\\]|circular import of |' \
+    -e 's|data file .*[/\\]|data file |' $d/out > $d/out2
+cmp $d/out2 $d/expected
 
 ## Halt
 
@@ -973,7 +1104,7 @@ if $test_no_color && command -v script >/dev/null 2>&1; then
   if script -qc echo /dev/null >/dev/null 2>&1; then
     faketty() { script -qec "$*" /dev/null; }
   else # macOS
-    faketty() { script -q /dev/null "$@" /dev/null |
+    faketty() { script -q /dev/null "$@" /dev/null </dev/null |
       sed 's/^\x5E\x44\x08\x08//'; }
   fi
 
@@ -1027,6 +1158,24 @@ if $test_no_color && command -v script >/dev/null 2>&1; then
   od -tc $d/expect
   od -tc $d/color
   cmp $d/color $d/expect
+fi
+
+# Reset colors when interrupted (#1445)
+if ! $msys && ! $mingw && ! $sunos &&
+   ! sh -c 'kill -INT $$; exit 0' 2>/dev/null; then
+  { st=0
+    sh -c 'echo $$ > "$0"; exec "$@"' $d/pid $JQ_NO_B -nC '"x" * 10000000' ||
+      st=$?
+    echo $st > $d/status
+  } | {
+    dd bs=1 count=1 2>/dev/null
+    kill -INT "$(cat $d/pid)"
+    cat
+  } > $d/out
+  test "$(kill -l "$(cat $d/status)")" = INT
+  printf '\033[0m' > $d/expect
+  tail -c 4 $d/out | od -tc
+  tail -c 4 $d/out | cmp - $d/expect
 fi
 
 # #2785

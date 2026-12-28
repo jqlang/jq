@@ -91,7 +91,8 @@ int jq_set_colors(const char *code_str) {
 
 static void put_buf(const char *s, int len, FILE *fout, jv *strout, int is_tty) {
   if (strout) {
-    *strout = jv_string_append_buf(*strout, s, len);
+    if (jv_is_valid(*strout))
+      *strout = jv_string_append_buf(*strout, s, len);
   } else {
     if (len == -1)
       len = strlen(s);
@@ -411,6 +412,14 @@ char *jv_dump_string_trunc(jv x, char *outbuf, size_t bufsize) {
     x = jv_string_slice(x, 0, bufsize);
   }
   x = jv_dump_string(x, 0);
+  /* Only strings are pre-truncated above, so dumping a large array or
+     object can exceed the string length bound and come back invalid. */
+  if (!jv_is_valid(x)) {
+    jv_free(x);
+    strncpy(outbuf, "<value too large>", bufsize);
+    outbuf[bufsize - 1] = 0;
+    return outbuf;
+  }
   const char *str = jv_string_value(x);
   const size_t len = strlen(str);
   if (len > bufsize - 1 && bufsize >= 8) {

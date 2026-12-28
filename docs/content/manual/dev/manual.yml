@@ -125,15 +125,16 @@ sections:
 
       * `--slurp` / `-s`:
 
-        Instead of running the filter for each JSON object in the
+        Instead of running the filter for each JSON value in the
         input, read the entire input stream into a large array and run
-        the filter just once.
+        the filter just once. For example, the input `[1,2] null`
+        becomes `[[1,2],null]`.
 
       * `--compact-output` / `-c`:
 
-        By default, jq pretty-prints JSON output. Using this option
-        will result in more compact output by instead putting each
-        JSON object on a single line.
+        By default, jq pretty-prints JSON output. With this option,
+        jq prints each output value on a single line, so `.foo, .bar`
+        still prints two lines, while `[.foo, .bar]` prints one.
 
       * `--raw-output` / `-r`:
 
@@ -187,7 +188,7 @@ sections:
 
       * `--unbuffered`:
 
-        Flush the output after each JSON object is printed (useful if
+        Flush the output after printing each result (useful if
         you're piping a slow data source into jq and piping jq's
         output elsewhere).
 
@@ -206,8 +207,8 @@ sections:
 
         Like `--stream`, but invalid JSON inputs yield array values
         where the first element is the error and the second is a path.
-        For example, `["a",n]` produces `["Invalid literal at line 1,
-        column 7",[1]]`.
+        For example, `["a",n]` produces `[[0],"a"]` and then
+        `["Invalid numeric literal at line 1, column 7",[1]]`.
 
         Implies `--stream`.  Invalid JSON inputs produce no error values
         when `--stream` without `--stream-errors`.
@@ -220,8 +221,8 @@ sections:
         output and an ASCII LF (line feed) is printed after every
         output.  Input JSON texts that fail to parse are ignored (but
         warned about), discarding all subsequent input until the next
-        RS.  This mode also parses the output of jq without the `--seq`
-        option.
+        RS.  Input before the first RS is skipped, so this mode does not
+        parse the output of jq without the `--seq` option.
 
       * `-f` / `--from-file`:
 
@@ -624,13 +625,20 @@ sections:
       - title: "Parenthesis"
         body: |
 
-          Parenthesis work as a grouping operator just as in any typical
-          programming language.
+          Parentheses work as a grouping operator just as in any typical
+          programming language. Since `|` binds more loosely than `,`,
+          `.a | .b, .c` means `.a | (.b, .c)`; write `(.a | .b), .c` to
+          run `.c` on the original input instead. Grouping does not
+          collect outputs: `(.a, .b)` still produces two values, unlike
+          `[.a, .b]`.
 
         examples:
           - program: '(. + 2) * 5'
             input: '1'
             output: ['15']
+          - program: '(.a | .b), .c'
+            input: '{"a":{"b":1,"c":9},"c":2}'
+            output: ['1', '2']
 
   - title: Types and Values
     body: |
@@ -2263,7 +2271,10 @@ sections:
           The `fromdateiso8601` builtin parses datetimes in the ISO 8601
           format to a number of seconds since the Unix epoch
           (1970-01-01T00:00:00Z).  The `todateiso8601` builtin formats a
-          number of seconds as `"%Y-%m-%dT%H:%M:%SZ"`.
+          number of seconds as `"%Y-%m-%dT%H:%M:%SZ"`, with the year padded
+          to four digits.  Years outside 0000 to 9999 get a sign and six
+          digits, as described below, so that `fromdateiso8601` can read
+          them back.
 
           `fromdateiso8601` accepts a complete date, optionally followed by
           a time of day, written in either the extended representation, which
@@ -2320,10 +2331,11 @@ sections:
           Greenwich Mean Time as an array of numbers representing
           (in this order): the year, the month (zero-based), the day of
           the month (one-based), the hour of the day, the minute of the
-          hour, the second of the minute, the day of the week, and the
-          day of the year -- all one-based unless otherwise stated.  The
-          day of the week number may be wrong on some systems for dates
-          before March 1st 1900, or after December 31 2099.
+          hour, the second of the minute, the day of the week (zero-based,
+          with Sunday as 0), and the day of the year (zero-based, with
+          January 1 as 0). The day of the week number may be wrong on
+          some systems for dates before March 1st 1900, or after December
+          31 2099.
 
           The `localtime` builtin works like the `gmtime` builtin, but
           using the local timezone setting.
@@ -2346,11 +2358,24 @@ sections:
           `strptime` cannot parse the others -- there is no portable format
           specifier for week dates or for fractional seconds.
 
+          The `%s` specifier (seconds since the Unix epoch) may depend on
+          the local timezone setting, since many C libraries convert it as
+          local time.  Use `floor | tostring` instead of `strftime("%s")`
+          on a number, and `tonumber | gmtime` instead of `strptime("%s")`.
+
           jq may not support some or all of this date functionality on
           some systems. In particular, the `%u` and `%j` specifiers for
           `strptime(fmt)` are not supported on macOS.
 
         examples:
+          - program: 'gmtime'
+            input: '0'
+            output: ['[1970,0,1,0,0,0,4,0]']
+
+          - program: 'gmtime'
+            input: '259200'
+            output: ['[1970,0,4,0,0,0,0,3]']
+
           - program: 'fromdate'
             input: '"2015-03-05T23:51:47Z"'
             output: ['1425599507']
@@ -3187,15 +3212,23 @@ sections:
       - title: "`first`, `last`, `nth(n)`"
         body: |
 
-          The `first` and `last` functions extract the first
-          and last values from any array at `.`.
+          For arrays, `first`, `last`, and `nth(n)` return the values at
+          indices `0`, `-1`, and `n`, respectively. Negative indices count
+          from the end of the array.
 
-          The `nth(n)` function extracts the nth value of any array at `.`.
+          An out-of-range index returns `null`, so all three functions
+          return `null` for an empty array.
 
         examples:
           - program: '[range(.)]|[first, last, nth(5)]'
             input: '10'
             output: ['[0,9,5]']
+          - program: '[first, last, nth(5)]'
+            input: '[]'
+            output: ['[null,null,null]']
+          - program: '[nth(-1), nth(2)]'
+            input: '[10,20]'
+            output: ['[20,null]']
 
       - title: "`reduce`"
         body: |
@@ -3216,10 +3249,18 @@ sections:
                   2 as $item | . + $item |
                   3 as $item | . + $item
 
+          To leave the accumulator unchanged for some items, make
+          `UPDATE` output `.` for them. The behavior when `UPDATE`
+          outputs `empty` is not guaranteed.
+
         examples:
           - program: 'reduce .[] as $item (0; . + $item)'
             input: '[1,2,3,4,5]'
             output: ['15']
+
+          - program: 'reduce .[] as $x ([]; if $x > .[-1] then . + [$x] else . end)'
+            input: '[1,3,2,5,4,6]'
+            output: ['[1,3,5,6]']
 
           - program: 'reduce .[] as [$i,$j] (0; . + $i * $j)'
             input: '[[1,2],[3,4],[5,6]]'
@@ -3371,9 +3412,13 @@ sections:
       `significand` `sin` `sinh` `sqrt` `tan` `tanh` `tgamma` `trunc`
       `y0` `y1`.
 
+      One-input C math functions that output an array of two numbers:
+      `frexp` (`[mantissa, exponent]`), `lgamma_r` (`[lgamma, sign of
+      gamma]`) and `modf` (`[fractional part, integer part]`).
+
       Two-input C math functions: `atan2` `copysign` `drem` `fdim`
-      `fmax` `fmin` `fmod` `frexp` `hypot` `jn` `ldexp` `modf`
-      `nextafter` `nexttoward` `pow` `remainder` `scalb` `scalbln` `yn`.
+      `fmax` `fmin` `fmod` `hypot` `jn` `ldexp` `nextafter`
+      `nexttoward` `pow` `remainder` `scalb` `scalbln` `yn`.
 
       Three-input C math functions: `fma`.
 
@@ -3719,6 +3764,13 @@ sections:
           executing the assignment. Any filter may be used on the
           left-hand side of an equals - whichever paths it selects from the
           input will be where the assignment is performed.
+
+          When assigning to multiple slices of the same array, changing
+          the length of one slice can shift the elements at the remaining
+          paths. For example, in `(.[0:2], .[5:7]) = []`, removing the
+          first two elements changes which elements are at indices 5 and 6.
+          To remove both slices from the original array, use
+          `del(.[0:2], .[5:7])`.
 
           This is a very powerful operation. Suppose we wanted to add a comment
           to blog posts, using the same "blog" input above. This time, we only
