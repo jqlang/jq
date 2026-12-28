@@ -676,7 +676,8 @@ fromzone(const unsigned char **bp, struct tm *tm, int mandatory)
 
     if (mandatory)
         *bp = rp;
-    if (!isalnum((unsigned char)*buf))
+    /* isalnum() does not know non-ASCII letters if the code page is UTF-8. */
+    if (!isalnum((unsigned char)*buf) && (unsigned char)*buf < 0x80)
         return 0;
 //    tz = tzalloc(buf);
 //    if (tz == NULL)

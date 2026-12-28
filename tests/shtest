@@ -90,6 +90,26 @@ $VALGRIND $Q $JQ -ne --rawfile x $d/bom1.json '$x == "[{\"foo\": 1}\n,{\"foo\": 
 JQ_ENV_TEST=$(printf '\303\251\346\227\245') \
   $VALGRIND $Q $JQ -ne '$ENV.JQ_ENV_TEST == "é日" and env.JQ_ENV_TEST == "é日"'
 
+## Test files, modules and ~/.jq in a directory with a non-ASCII name (Windows
+## has it in UTF-16)
+dir=$d/$(printf '\303\251\346\227\245')
+mkdir "$dir"
+printf '. + 1' > "$dir/prog.jq"
+printf '{"a":1}' > "$dir/data.json"
+printf 'def f: "module";' > "$dir/mod.jq"
+printf 'def g: "home";' > "$dir/.jq"
+[ "$(printf 41 | $VALGRIND $Q $JQ -f "$dir/prog.jq")" = 42 ]
+$VALGRIND $Q $JQ -ne --slurpfile x "$dir/data.json" '$x == [{"a":1}]'
+$VALGRIND $Q $JQ -ne --rawfile x "$dir/data.json" '$x == "{\"a\":1}"'
+$VALGRIND $Q $JQ -ne -L "$dir" 'import "mod" as m; m::f == "module"'
+(cd "$dir" && $VALGRIND $Q $JQ -ne 'import "data" as $x; $x == [{"a":1}]')
+HOME=$dir $VALGRIND $Q $JQ -ne 'g == "home"'
+
+## Test that a time zone name can start with a non-ASCII letter on Windows
+if $mingw; then
+  $VALGRIND $Q $JQ -ne '"2015 \u05e9" | strptime("%Y %Z") | .[0] == 2015'
+fi
+
 ## Test that a file without a trailing newline is not fused with the next one (#3758)
 printf '1' > $d/noeol1.json
 printf '2' > $d/noeol2.json
