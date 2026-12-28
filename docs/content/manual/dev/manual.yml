@@ -231,7 +231,8 @@ sections:
         interpreted as a filename, instead of the source of a program.
         Use `-f -` to read the filter from standard input. For example,
         `printf '.name\n' | jq -f - package.json` reads data from
-        `package.json`. Use `-n` if the filter needs no input.
+        `package.json`. Since standard input supplies the filter,
+        you must name an input file other than `-` or use `-n`.
 
       * `-L directory` / `--library-path directory`:
 

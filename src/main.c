@@ -340,6 +340,7 @@ int main(int argc, char* argv[]) {
   int compiled = 0;
   int parser_flags = 0;
   int nfiles = 0;
+  int has_named_input = 0;
   int last_result = -1; /* -1 = no result, 0=null or false, 1=true */
   int badwrite;
   int options = 0;
@@ -406,6 +407,8 @@ int main(int argc, char* argv[]) {
       } else {
         jq_util_input_add_input(input_state, argv[i]);
         nfiles++;
+        if (strcmp(argv[i], "-") != 0)
+          has_named_input = 1;
       }
     } else if (!strcmp(argv[i], "--")) {
       args_done = 1;
@@ -648,6 +651,11 @@ int main(int argc, char* argv[]) {
   if (!program) usage(2, 1);
 
   if (options & FROM_FILE) {
+    if (!strcmp(program, "-") && !has_named_input && !(options & PROVIDE_NULL)) {
+      fprintf(stderr, "jq: specify an input file or use -n when reading the filter from stdin\n");
+      ret = JQ_ERROR_SYSTEM;
+      goto out;
+    }
     char *program_origin = jv_mem_strdup(program);
 
     jv data = load_program(program);
