@@ -1817,6 +1817,27 @@ static void carry_time_field(double *field, double *next, double unit, double un
   *next += carry * units_per_next;
 }
 
+#if defined(WIN32) && !defined(HAVE_TIMEGM)
+/*
+ * Brings out-of-range fields (such as January 32nd) into range and sets
+ * tm_wday and tm_yday, as timegm() does elsewhere.  _mkgmtime() only accepts
+ * the years 1970 to 3000, so convert an equivalent year: the Gregorian
+ * calendar repeats every 400 years (146097 days).
+ */
+static void normalize_tm(struct tm *tm) {
+  long long year = (long long)tm->tm_year - 100;  /* relative to 2000 */
+  long long cycles = year / 400 - (year % 400 < 0);
+  tm->tm_year = (int)(year - cycles * 400) + 100;
+  if (tm->tm_mday < 1) {
+    tm->tm_mday += 146097;
+    cycles--;
+  }
+  _mkgmtime(tm);
+  year = tm->tm_year + cycles * 400;
+  tm->tm_year = year < INT_MIN ? INT_MIN : year > INT_MAX ? INT_MAX : (int)year;
+}
+#endif
+
 static int jv2tm(jv a, struct tm *tm, int localtime) {
   memset(tm, 0, sizeof(*tm));
   static const size_t offsets[] = {
@@ -1877,6 +1898,8 @@ static int jv2tm(jv a, struct tm *tm, int localtime) {
 #elif HAVE_TM___TM_GMT_OFF
     // tm->__tm_gmtoff = 0;
     tm->__tm_zone = "GMT";
+#elif defined(WIN32)
+    normalize_tm(tm);
 #endif
     // tm->tm_isdst = 0;
 
