@@ -99,6 +99,64 @@ jv expand_path(jv path) {
   return ret;
 }
 
+#ifdef WIN32
+/*
+ * The C library hands out the environment, through environ and getenv()
+ * alike, in the ANSI code page, so anything outside of it comes out mangled.
+ * Read the wide character environment instead and convert it to UTF-8, as
+ * wmain() does with the arguments.
+ */
+static char *utf16_to_utf8(const wchar_t *ws) {
+  int len = WideCharToMultiByte(CP_UTF8, 0, ws, -1, NULL, 0, NULL, NULL);
+  if (len <= 0)
+    return NULL;
+  char *s = jv_mem_alloc(len);
+  if (WideCharToMultiByte(CP_UTF8, 0, ws, -1, s, len, NULL, NULL) != len) {
+    jv_mem_free(s);
+    return NULL;
+  }
+  return s;
+}
+#else
+// FIXME Should autoconf check for this!
+extern char **environ;
+#endif
+
+static jv env_set(jv env, const char *var) {
+  const char *val = strchr(var, '=');
+  if (val != NULL && val - var < INT_MAX)
+    env = jv_object_set(env, jv_string_sized(var, val - var), jv_string(val + 1));
+  return env;
+}
+
+/* The environment as an object, for `env` and `$ENV` */
+jv get_env(void) {
+  jv env = jv_object();
+#ifdef WIN32
+  wchar_t *block = GetEnvironmentStringsW();
+  if (block == NULL)
+    return env;
+  for (const wchar_t *e = block; *e != L'\0'; e += wcslen(e) + 1) {
+    /* Skip the hidden per-drive working directories ("=C:=C:\foo"), which
+     * environ leaves out as well. */
+    if (*e == L'=')
+      continue;
+    char *var = utf16_to_utf8(e);
+    if (var == NULL)
+      continue;
+    env = env_set(env, var);
+    jv_mem_free(var);
+  }
+  FreeEnvironmentStringsW(block);
+#else
+  if (environ == NULL)
+    return env;
+  for (char **e = environ; *e != NULL; e++)
+    env = env_set(env, *e);
+#endif
+  return env;
+}
+
 jv get_home(void) {
   jv ret;
   char *home = getenv("HOME");
@@ -276,6 +334,14 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
         fclose(state->current_input);
       }
       state->current_input = NULL;
+      // JSON input only: a stream that ended without a newline leaves the last
+      // token unfinished, so the next one needs a boundary before its bytes
+      // reach the parser (two files holding `1` and `2` parsed as `12`).
+      if (state->parser != NULL && state->mid_line && state->curr_file < state->nfiles) {
+        state->buf[0] = '\n';
+        state->buf_valid_len = 1;
+        return 0;
+      }
     }
     const char *f = next_file(state);
     if (f != NULL) {
@@ -344,11 +410,8 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
         state->buf_valid_len = i;
       } else if (p == NULL) {
         state->buf_valid_len = max_gets_len - 1;
-        char *end = state->buf + state->buf_valid_len;
-        int len = 0;
-        if (jvp_utf8_backtrack(end - 1, state->buf, &len) && len > 0) {
-          state->buf_valid_len += fread(end, 1, len, state->current_input);
-        }
+        state->buf_valid_len += jvp_utf8_read_rest(state->buf, state->buf_valid_len,
+                                                   state->current_input);
       } else {
         state->buf_valid_len = (p - state->buf) + 1;
       }
@@ -910,6 +973,10 @@ recurse:
         case 'G':	/* The year corresponding to the ISO week
                  * number with century.
                  */
+            /* The first byte is skipped without being looked at, so
+             * there has to be one. */
+            if (*bp == '\0')
+                return NULL;
             do
                 bp++;
             while (isdigit(*bp));
@@ -975,6 +1042,10 @@ recurse:
                     bp++;
 
             zname = bp;
+            /* The zone name below is matched with a lookahead, so there is
+             * nothing to match once the input has ended. */
+            if (*bp == '\0')
+                goto out;
             switch (*bp++) {
             case 'G':
                 if (*bp++ != 'M')

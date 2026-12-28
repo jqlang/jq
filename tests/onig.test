@@ -7,6 +7,18 @@
 "abc"
 []
 
+[match("(?=(b))"; "g")]
+"abc"
+[{"offset":1,"length":0,"string":"","captures":[{"offset":1,"length":1,"string":"b","name":null}]}]
+
+[match("(?<=(é))(?=(🚀x))"; "g") | .offset, (.captures[] | .offset, .length, .string)]
+"aé🚀x"
+[2,1,1,"é",2,2,"🚀x"]
+
+[scan("(?=(b))")]
+"abc"
+[["b"]]
+
 [match(""; "g")]
 "ab"
 [{"offset":0,"length":0,"string":"","captures":[]},{"offset":1,"length":0,"string":"","captures":[]},{"offset":2,"length":0,"string":"","captures":[]}]
@@ -86,6 +98,21 @@ null
 {"offset":0,"length":1,"string":"b","captures":[{"offset":0,"string":"","length":0,"name":"x"}]}
 {"offset":0,"length":0,"string":"","captures":[{"offset":0,"string":"","length":0,"name":"x"}]}
 
+# Oniguruma can report a capture whose start is past its end for a counted
+# repeat of a group that matches empty; it is an empty capture at the end
+"b", "xb" | match("(b*){2}b")
+null
+{"offset":0,"length":1,"string":"b","captures":[{"offset":0,"length":0,"string":"","name":null}]}
+{"offset":1,"length":1,"string":"b","captures":[{"offset":1,"length":0,"string":"","name":null}]}
+
+"b" | match("(?=(b*){2}b)")
+null
+{"offset":0,"length":0,"string":"","captures":[{"offset":0,"length":0,"string":"","name":null}]}
+
+"b a" | gsub("(b*){2}[ab]"; "x")
+null
+"x x"
+
 #test builtin
 [test("( )*"; "gn")]
 "abc"
@@ -98,6 +125,11 @@ null
 capture("(?<a>[a-z]+)-(?<n>[0-9]+)")
 "xyzzy-14"
 {"a":"xyzzy","n":"14"}
+
+# duplicate group names retain matched strings, including empty strings
+"(?<x>^$)|(?<x>a)|(?<x>b)|c" as $re | map([capture($re), sub($re; "<\(.x)>"), gsub($re; "<\(.x)>")])
+["a","b","","c","ab"]
+[[{"x":"a"},"<a>","<a>"],[{"x":"b"},"<b>","<b>"],[{"x":""},"<>","<>"],[{"x":null},"<null>","<null>"],[{"x":"a"},"<a>b","<a><b>"]]
 
 
 # jq-coded utilities built on match:

@@ -76,13 +76,13 @@ Don\'t parse the input as JSON\. Instead, each line of text is passed to the fil
 \fB\-\-slurp\fR / \fB\-s\fR:
 .
 .IP
-Instead of running the filter for each JSON object in the input, read the entire input stream into a large array and run the filter just once\.
+Instead of running the filter for each JSON value in the input, read the entire input stream into a large array and run the filter just once\. For example, the input \fB[1,2] null\fR becomes \fB[[1,2],null]\fR\.
 .
 .TP
 \fB\-\-compact\-output\fR / \fB\-c\fR:
 .
 .IP
-By default, jq pretty\-prints JSON output\. Using this option will result in more compact output by instead putting each JSON object on a single line\.
+By default, jq pretty\-prints JSON output\. With this option, jq prints each output value on a single line, so \fB\.foo, \.bar\fR still prints two lines, while \fB[\.foo, \.bar]\fR prints one\.
 .
 .TP
 \fB\-\-raw\-output\fR / \fB\-r\fR:
@@ -139,7 +139,7 @@ Use the given number of spaces (no more than 7) for indentation\.
 \fB\-\-unbuffered\fR:
 .
 .IP
-Flush the output after each JSON object is printed (useful if you\'re piping a slow data source into jq and piping jq\'s output elsewhere)\.
+Flush the output after printing each result (useful if you\'re piping a slow data source into jq and piping jq\'s output elsewhere)\.
 .
 .TP
 \fB\-\-stream\fR:
@@ -154,7 +154,7 @@ This is useful for processing very large inputs\. Use this in conjunction with f
 \fB\-\-stream\-errors\fR:
 .
 .IP
-Like \fB\-\-stream\fR, but invalid JSON inputs yield array values where the first element is the error and the second is a path\. For example, \fB["a",n]\fR produces \fB["Invalid literal at line 1, column 7",[1]]\fR\.
+Like \fB\-\-stream\fR, but invalid JSON inputs yield array values where the first element is the error and the second is a path\. For example, \fB["a",n]\fR produces \fB[[0],"a"]\fR and then \fB["Invalid numeric literal at line 1, column 7",[1]]\fR\.
 .
 .IP
 Implies \fB\-\-stream\fR\. Invalid JSON inputs produce no error values when \fB\-\-stream\fR without \fB\-\-stream\-errors\fR\.
@@ -163,7 +163,7 @@ Implies \fB\-\-stream\fR\. Invalid JSON inputs produce no error values when \fB\
 \fB\-\-seq\fR:
 .
 .IP
-Use the \fBapplication/json\-seq\fR MIME type scheme for separating JSON texts in jq\'s input and output\. This means that an ASCII RS (record separator) character is printed before each value on output and an ASCII LF (line feed) is printed after every output\. Input JSON texts that fail to parse are ignored (but warned about), discarding all subsequent input until the next RS\. This mode also parses the output of jq without the \fB\-\-seq\fR option\.
+Use the \fBapplication/json\-seq\fR MIME type scheme for separating JSON texts in jq\'s input and output\. This means that an ASCII RS (record separator) character is printed before each value on output and an ASCII LF (line feed) is printed after every output\. Input JSON texts that fail to parse are ignored (but warned about), discarding all subsequent input until the next RS\. Input before the first RS is skipped, so this mode does not parse the output of jq without the \fB\-\-seq\fR option\.
 .
 .TP
 \fB\-f\fR / \fB\-\-from\-file\fR:
@@ -556,7 +556,7 @@ jq \'\.[] | \.name\'
 .IP "" 0
 .
 .SS "Parenthesis"
-Parenthesis work as a grouping operator just as in any typical programming language\.
+Parentheses work as a grouping operator just as in any typical programming language\. Since \fB|\fR binds more loosely than \fB,\fR, \fB\.a | \.b, \.c\fR means \fB\.a | (\.b, \.c)\fR; write \fB(\.a | \.b), \.c\fR to run \fB\.c\fR on the original input instead\. Grouping does not collect outputs: \fB(\.a, \.b)\fR still produces two values, unlike \fB[\.a, \.b]\fR\.
 .
 .IP "" 4
 .
@@ -565,6 +565,11 @@ Parenthesis work as a grouping operator just as in any typical programming langu
 jq \'(\. + 2) * 5\'
    1
 => 15
+
+jq \'(\.a | \.b), \.c\'
+   {"a":{"b":1,"c":9},"c":2}
+=> 1
+   2
 .
 .fi
 .
@@ -1213,6 +1218,9 @@ These functions convert between an object and an array of key\-value pairs\. If 
 .P
 \fBfrom_entries\fR does the opposite conversion, and \fBwith_entries(f)\fR is a shorthand for \fBto_entries | map(f) | from_entries\fR, useful for doing some operation to all keys and values of an object\. \fBfrom_entries\fR accepts \fB"key"\fR, \fB"Key"\fR, \fB"name"\fR, \fB"Name"\fR, \fB"value"\fR, and \fB"Value"\fR as keys\.
 .
+.P
+\fBto_entries\fR also accepts an array, using the index of each element as its \fBkey\fR\.
+.
 .IP "" 4
 .
 .nf
@@ -1220,6 +1228,10 @@ These functions convert between an object and an array of key\-value pairs\. If 
 jq \'to_entries\'
    {"a": 1, "b": 2}
 => [{"key":"a", "value":1}, {"key":"b", "value":2}]
+
+jq \'to_entries\'
+   ["a", "b", "c"]
+=> [{"key":0,"value":"a"}, {"key":1,"value":"b"}, {"key":2,"value":"c"}]
 
 jq \'from_entries\'
    [{"key":"a", "value":1}, {"key":"b", "value":2}]
@@ -2502,7 +2514,7 @@ jq \'@base64d\'
 jq provides some basic date handling functionality, with some high\-level and low\-level builtins\. In all cases these builtins deal exclusively with time in UTC\.
 .
 .P
-The \fBfromdateiso8601\fR builtin parses datetimes in the ISO 8601 format to a number of seconds since the Unix epoch (1970\-01\-01T00:00:00Z)\. The \fBtodateiso8601\fR builtin formats a number of seconds as \fB"%Y\-%m\-%dT%H:%M:%SZ"\fR\.
+The \fBfromdateiso8601\fR builtin parses datetimes in the ISO 8601 format to a number of seconds since the Unix epoch (1970\-01\-01T00:00:00Z)\. The \fBtodateiso8601\fR builtin formats a number of seconds as \fB"%Y\-%m\-%dT%H:%M:%SZ"\fR, with the year padded to four digits\. Years outside 0000 to 9999 get a sign and six digits, as described below, so that \fBfromdateiso8601\fR can read them back\.
 .
 .P
 \fBfromdateiso8601\fR accepts a complete date, optionally followed by a time of day, written in either the extended representation, which separates the components, or the basic representation, which does not\. The two cannot be mixed within one datetime\. The date may be a calendar date (\fB2015\-03\-05\fR, \fB20150305\fR), an ordinal date (\fB2015\-064\fR, \fB2015064\fR), or a week date (\fB2015\-W10\-4\fR, \fB2015W104\fR); all three denote the same day\. Years outside the range 0000 to 9999 are written with a sign and six digits, as in \fB+012015\-03\-05\fR\.
@@ -2529,7 +2541,7 @@ The \fBnow\fR builtin outputs the current time, in seconds since the Unix epoch\
 Low\-level jq interfaces to the C\-library time functions are also provided: \fBstrptime\fR, \fBstrftime\fR, \fBstrflocaltime\fR, \fBmktime\fR, \fBgmtime\fR, and \fBlocaltime\fR\. Refer to your host operating system\'s documentation for the format strings used by \fBstrptime\fR and \fBstrftime\fR\. Note: these are not necessarily stable interfaces in jq, particularly as to their localization functionality\.
 .
 .P
-The \fBgmtime\fR builtin consumes a number of seconds since the Unix epoch and outputs a "broken down time" representation of Greenwich Mean Time as an array of numbers representing (in this order): the year, the month (zero\-based), the day of the month (one\-based), the hour of the day, the minute of the hour, the second of the minute, the day of the week, and the day of the year \-\- all one\-based unless otherwise stated\. The day of the week number may be wrong on some systems for dates before March 1st 1900, or after December 31 2099\.
+The \fBgmtime\fR builtin consumes a number of seconds since the Unix epoch and outputs a "broken down time" representation of Greenwich Mean Time as an array of numbers representing (in this order): the year, the month (zero\-based), the day of the month (one\-based), the hour of the day, the minute of the hour, the second of the minute, the day of the week (zero\-based, with Sunday as 0), and the day of the year (zero\-based, with January 1 as 0)\. The day of the week number may be wrong on some systems for dates before March 1st 1900, or after December 31 2099\.
 .
 .P
 The \fBlocaltime\fR builtin works like the \fBgmtime\fR builtin, but using the local timezone setting\.
@@ -2547,11 +2559,22 @@ The \fBstrftime(fmt)\fR builtin formats a time (GMT) with the given format\. The
 The format strings for \fBstrptime\fR and \fBstrftime\fR are described in typical C library documentation\. \fB"%Y\-%m\-%dT%H:%M:%SZ"\fR is the format that \fBtodateiso8601\fR produces; it is only one of the ISO 8601 representations that \fBfromdateiso8601\fR accepts, and \fBstrptime\fR cannot parse the others \-\- there is no portable format specifier for week dates or for fractional seconds\.
 .
 .P
+The \fB%s\fR specifier (seconds since the Unix epoch) may depend on the local timezone setting, since many C libraries convert it as local time\. Use \fBfloor | tostring\fR instead of \fBstrftime("%s")\fR on a number, and \fBtonumber | gmtime\fR instead of \fBstrptime("%s")\fR\.
+.
+.P
 jq may not support some or all of this date functionality on some systems\. In particular, the \fB%u\fR and \fB%j\fR specifiers for \fBstrptime(fmt)\fR are not supported on macOS\.
 .
 .IP "" 4
 .
 .nf
+
+jq \'gmtime\'
+   0
+=> [1970,0,1,0,0,0,4,0]
+
+jq \'gmtime\'
+   259200
+=> [1970,0,4,0,0,0,0,3]
 
 jq \'fromdate\'
    "2015\-03\-05T23:51:47Z"
@@ -3647,10 +3670,10 @@ jq \'[first(empty), last(empty), nth(5; empty)]\'
 .IP "" 0
 .
 .SS "first, last, nth(n)"
-The \fBfirst\fR and \fBlast\fR functions extract the first and last values from any array at \fB\.\fR\.
+For arrays, \fBfirst\fR, \fBlast\fR, and \fBnth(n)\fR return the values at indices \fB0\fR, \fB\-1\fR, and \fBn\fR, respectively\. Negative indices count from the end of the array\.
 .
 .P
-The \fBnth(n)\fR function extracts the nth value of any array at \fB\.\fR\.
+An out\-of\-range index returns \fBnull\fR, so all three functions return \fBnull\fR for an empty array\.
 .
 .IP "" 4
 .
@@ -3659,6 +3682,14 @@ The \fBnth(n)\fR function extracts the nth value of any array at \fB\.\fR\.
 jq \'[range(\.)]|[first, last, nth(5)]\'
    10
 => [0,9,5]
+
+jq \'[first, last, nth(5)]\'
+   []
+=> [null,null,null]
+
+jq \'[nth(\-1), nth(2)]\'
+   [10,20]
+=> [20,null]
 .
 .fi
 .
@@ -3687,10 +3718,25 @@ For each result that \fB\.[]\fR produces, \fB\. + $item\fR is run to accumulate 
 0 | 1 as $item | \. + $item |
     2 as $item | \. + $item |
     3 as $item | \. + $item
+.
+.fi
+.
+.IP "" 0
+.
+.P
+To leave the accumulator unchanged for some items, make \fBUPDATE\fR output \fB\.\fR for them\. The behavior when \fBUPDATE\fR outputs \fBempty\fR is not guaranteed\.
+.
+.IP "" 4
+.
+.nf
 
 jq \'reduce \.[] as $item (0; \. + $item)\'
    [1,2,3,4,5]
 => 15
+
+jq \'reduce \.[] as $x ([]; if $x > \.[\-1] then \. + [$x] else \. end)\'
+   [1,3,2,5,4,6]
+=> [1,3,5,6]
 
 jq \'reduce \.[] as [$i,$j] (0; \. + $i * $j)\'
    [[1,2],[3,4],[5,6]]
@@ -3841,7 +3887,10 @@ Availability of standard math functions depends on the availability of the corre
 One\-input C math functions: \fBacos\fR \fBacosh\fR \fBasin\fR \fBasinh\fR \fBatan\fR \fBatanh\fR \fBcbrt\fR \fBceil\fR \fBcos\fR \fBcosh\fR \fBerf\fR \fBerfc\fR \fBexp\fR \fBexp10\fR \fBexp2\fR \fBexpm1\fR \fBfabs\fR \fBfloor\fR \fBgamma\fR \fBj0\fR \fBj1\fR \fBlgamma\fR \fBlog\fR \fBlog10\fR \fBlog1p\fR \fBlog2\fR \fBlogb\fR \fBnearbyint\fR \fBrint\fR \fBround\fR \fBsignificand\fR \fBsin\fR \fBsinh\fR \fBsqrt\fR \fBtan\fR \fBtanh\fR \fBtgamma\fR \fBtrunc\fR \fBy0\fR \fBy1\fR\.
 .
 .P
-Two\-input C math functions: \fBatan2\fR \fBcopysign\fR \fBdrem\fR \fBfdim\fR \fBfmax\fR \fBfmin\fR \fBfmod\fR \fBfrexp\fR \fBhypot\fR \fBjn\fR \fBldexp\fR \fBmodf\fR \fBnextafter\fR \fBnexttoward\fR \fBpow\fR \fBremainder\fR \fBscalb\fR \fBscalbln\fR \fByn\fR\.
+One\-input C math functions that output an array of two numbers: \fBfrexp\fR (\fB[mantissa, exponent]\fR), \fBlgamma_r\fR (\fB[lgamma, sign of gamma]\fR) and \fBmodf\fR (\fB[fractional part, integer part]\fR)\.
+.
+.P
+Two\-input C math functions: \fBatan2\fR \fBcopysign\fR \fBdrem\fR \fBfdim\fR \fBfmax\fR \fBfmin\fR \fBfmod\fR \fBhypot\fR \fBjn\fR \fBldexp\fR \fBnextafter\fR \fBnexttoward\fR \fBpow\fR \fBremainder\fR \fBscalb\fR \fBscalbln\fR \fByn\fR\.
 .
 .P
 Three\-input C math functions: \fBfma\fR\.
@@ -4193,6 +4242,9 @@ That example appends the string "this is great" to the "comments" array of each 
 .
 .P
 When jq encounters an assignment like \'a = b\', it records the "path" taken to select a part of the input document while executing a\. This path is then used to find which part of the input to change while executing the assignment\. Any filter may be used on the left\-hand side of an equals \- whichever paths it selects from the input will be where the assignment is performed\.
+.
+.P
+When assigning to multiple slices of the same array, changing the length of one slice can shift the elements at the remaining paths\. For example, in \fB(\.[0:2], \.[5:7]) = []\fR, removing the first two elements changes which elements are at indices 5 and 6\. To remove both slices from the original array, use \fBdel(\.[0:2], \.[5:7])\fR\.
 .
 .P
 This is a very powerful operation\. Suppose we wanted to add a comment to blog posts, using the same "blog" input above\. This time, we only want to comment on the posts written by "stedolan"\. We can find those posts using the "select" function described earlier:

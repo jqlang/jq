@@ -159,11 +159,6 @@ void* jv_mem_calloc(size_t nemb, size_t sz) {
   return p;
 }
 
-void* jv_mem_calloc_unguarded(size_t nemb, size_t sz) {
-  assert(nemb > 0 && sz > 0);
-  return calloc(nemb, sz);
-}
-
 char* jv_mem_strdup(const char *s) {
   char *p = strdup(s);
   if (!p) {
@@ -172,16 +167,23 @@ char* jv_mem_strdup(const char *s) {
   return p;
 }
 
-char* jv_mem_strdup_unguarded(const char *s) {
-  return strdup(s);
-}
-
 void jv_mem_free(void* p) {
   free(p);
 }
 
 void* jv_mem_realloc(void* p, size_t sz) {
   p = realloc(p, sz);
+  if (!p) {
+    memory_exhausted();
+  }
+  return p;
+}
+
+void* jv_mem_reallocarray(void* p, size_t nmemb, size_t sz) {
+  if (sz && nmemb > SIZE_MAX / sz) {
+    memory_exhausted();
+  }
+  p = realloc(p, nmemb * sz);
   if (!p) {
     memory_exhausted();
   }

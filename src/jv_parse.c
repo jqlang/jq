@@ -7,7 +7,6 @@
 #include "jv_dtoa.h"
 #include "jv_unicode.h"
 #include "jv_alloc.h"
-#include "jv_dtoa.h"
 
 typedef const char* presult;
 
@@ -63,6 +62,7 @@ struct jv_parser {
     JV_PARSER_WAITING_FOR_RS // parse error, waiting for RS
   } st;
   unsigned int last_ch_was_ws:1;
+  unsigned int skipping_error:1; // skipping the rest of a reported error
 };
 
 
@@ -90,6 +90,7 @@ static void parser_init(struct jv_parser* p, int flags) {
   p->curr_buf = 0;
   p->curr_buf_length = p->curr_buf_pos = p->curr_buf_is_partial = 0;
   p->last_ch_was_ws = 0;
+  p->skipping_error = 0;
   p->line = 1;
   p->column = 0;
   jvp_dtoa_context_init(&p->dtoa);
@@ -147,7 +148,7 @@ static void push(struct jv_parser* p, jv v) {
   assert(p->stackpos <= p->stacklen);
   if (p->stackpos == p->stacklen) {
     p->stacklen = p->stacklen * 2 + 10;
-    p->stack = jv_mem_realloc(p->stack, p->stacklen * sizeof(jv));
+    p->stack = jv_mem_reallocarray(p->stack, p->stacklen, sizeof(jv));
   }
   assert(p->stackpos < p->stacklen);
   p->stack[p->stackpos++] = v;
@@ -244,7 +245,7 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
 
   switch (ch) {
   case '[':
-    if (jv_is_valid(p->next))
+    if (jv_is_valid(p->next) || p->last_seen == JV_LAST_VALUE)
       return "Expected a separator between values";
     if (p->last_seen == JV_LAST_OPEN_OBJECT)
       // Looks like {["foo"]}
@@ -284,7 +285,7 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
 
   case ':':
     last = jv_invalid();
-    if (p->stacklen == 0 || jv_get_kind(last = jv_array_get(jv_copy(p->path), p->stacklen - 1)) == JV_KIND_NUMBER) {
+    if (p->stacklen == 0 || jv_get_kind(last = jv_array_get(jv_copy(p->path), p->stacklen - 1)) != JV_KIND_NULL) {
       jv_free(last);
       return "':' not as part of an object";
     }
@@ -621,7 +622,7 @@ static int stream_check_done(struct jv_parser* p, jv* out) {
 }
 
 static int seq_check_truncation(struct jv_parser* p) {
-  return (!p->last_ch_was_ws && (p->stackpos > 0 || p->tokenpos > 0 || jv_get_kind(p->next) == JV_KIND_NUMBER));
+  return (p->stackpos > 0 || (!p->last_ch_was_ws && (p->tokenpos > 0 || jv_get_kind(p->next) == JV_KIND_NUMBER)));
 }
 
 static int stream_seq_check_truncation(struct jv_parser* p) {
@@ -657,6 +658,8 @@ static pfunc scan(struct jv_parser* p, char ch, jv* out) {
   }
   if ((p->flags & JV_PARSE_SEQ)
       && ch == '\036' /* ASCII RS; see draft-ietf-json-sequence-07 */) {
+    if (p->st != JV_PARSER_NORMAL) // RS inside a string
+      return "Truncated value";
     if (check_truncation(p)) {
       if (check_literal(p) == 0 && is_top_num(p))
         return "Potentially truncated top-level numeric value";
@@ -675,6 +678,8 @@ static pfunc scan(struct jv_parser* p, char ch, jv* out) {
   presult answer = 0;
   p->last_ch_was_ws = 0;
   if (p->st == JV_PARSER_NORMAL) {
+    if (ch == '\036')
+      return "Unexpected record separator (RS); use --seq for JSON text sequences";
     chclass cls = classify(ch);
     if (cls == WHITESPACE)
       p->last_ch_was_ws = 1;
@@ -718,7 +723,6 @@ static pfunc scan(struct jv_parser* p, char ch, jv* out) {
 struct jv_parser* jv_parser_new(int flags) {
   struct jv_parser* p = jv_mem_alloc(sizeof(struct jv_parser));
   parser_init(p, flags);
-  p->flags = flags;
   return p;
 }
 
@@ -773,8 +777,10 @@ jv jv_parser_next(struct jv_parser* p) {
       } else {
         p->column++;
       }
-      if (ch == '\036')
+      if (ch == '\036') {
         p->st = JV_PARSER_NORMAL;
+        p->skipping_error = 0;
+      }
       continue; // need to resync, wait for RS
     }
     msg = scan(p, ch, &value);
@@ -789,15 +795,20 @@ jv jv_parser_next(struct jv_parser* p) {
       // Skip to the next RS.  This must come after parser_reset(), which
       // sets the state back to JV_PARSER_NORMAL.
       p->st = JV_PARSER_WAITING_FOR_RS;
+      p->skipping_error = 1;
       return value;
     }
     value = make_error(p, "%s at line %d, column %d", msg, p->line, p->column);
     parser_reset(p);
     if (!(p->flags & JV_PARSE_SEQ)) {
-      // We're not parsing a JSON text sequence; throw this buffer away.
-      // XXX We should fail permanently here.
-      p->curr_buf = 0;
-      p->curr_buf_pos = 0;
+      if (!(p->flags & JV_PARSE_STREAM_ERRORS)) {
+        // We're not parsing a JSON text sequence; throw this buffer away.
+        // XXX We should fail permanently here.
+        p->curr_buf = 0;
+        p->curr_buf_pos = 0;
+      }
+      // In --stream-errors mode errors are not fatal: keep the remaining
+      // buffer so parsing continues independently of buffer boundaries.
     } // Else ch must be RS; don't clear buf so we can start parsing again after this ch
     return value;
   } else if (p->curr_buf_is_partial) {
@@ -809,8 +820,11 @@ jv jv_parser_next(struct jv_parser* p) {
     p->eof = 1;
     assert(p->curr_buf_pos == p->curr_buf_length);
     jv_free(value);
-    if (p->st == JV_PARSER_WAITING_FOR_RS)
+    if (p->st == JV_PARSER_WAITING_FOR_RS) {
+      if (p->skipping_error)
+        return jv_invalid();
       return make_error(p, "Unfinished abandoned text at EOF at line %d, column %d", p->line, p->column);
+    }
     if (p->st != JV_PARSER_NORMAL) {
       value = make_error(p, "Unfinished string at EOF at line %d, column %d", p->line, p->column);
       parser_reset(p);
