@@ -608,6 +608,30 @@ Term '.' '[' ']' '?' {
 Term '.' '[' ']' %prec NONOPT {
   $$ = block_join($1, gen_op_simple(EACH));
 } |
+Term '.' '[' Query ':' Query ']' '?' {
+  $$ = gen_slice_index($1, $4, $6, INDEX_OPT);
+} |
+Term '.' '[' Query ':' ']' '?' {
+  $$ = gen_slice_index($1, $4, gen_const(jv_null()), INDEX_OPT);
+} |
+Term '.' '[' ':' Query ']' '?' {
+  $$ = gen_slice_index($1, gen_const(jv_null()), $5, INDEX_OPT);
+} |
+Term '.' '[' ':' ']' '?' {
+  $$ = gen_slice_index($1, gen_const(jv_null()), gen_const(jv_null()), INDEX_OPT);
+} |
+Term '.' '[' Query ':' Query ']' %prec NONOPT {
+  $$ = gen_slice_index($1, $4, $6, INDEX);
+} |
+Term '.' '[' Query ':' ']' %prec NONOPT {
+  $$ = gen_slice_index($1, $4, gen_const(jv_null()), INDEX);
+} |
+Term '.' '[' ':' Query ']' %prec NONOPT {
+  $$ = gen_slice_index($1, gen_const(jv_null()), $5, INDEX);
+} |
+Term '.' '[' ':' ']' %prec NONOPT {
+  $$ = gen_slice_index($1, gen_const(jv_null()), gen_const(jv_null()), INDEX);
+} |
 Term '[' Query ':' Query ']' '?' {
   $$ = gen_slice_index($1, $3, $5, INDEX_OPT);
 } |

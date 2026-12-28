@@ -503,6 +503,23 @@ flatten(3,2,1)
 "abcdefghi"
 ["","","abcdefg","hi","",""]
 
+# #3806: slice syntax after dot-bracket
+.a.[1:]
+{"a":[1,2,3]}
+[2,3]
+
+.a.[:2]
+{"a":[1,2,3]}
+[1,2]
+
+.a.[1:2]
+{"a":[1,2,3]}
+[2]
+
+.a.[:]
+{"a":[1,2,3]}
+[1,2,3]
+
 # Extending an array slice should not expose elements past the slice (#3022)
 [range(10)] | .[0:3] | .[5] = true
 null
