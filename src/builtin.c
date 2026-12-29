@@ -1731,9 +1731,8 @@ static void set_tm_yday(struct tm *tm) {
   if (mon > 11)
     mon %= 12;
 
-  int yday = d[mon] + leap_day + tm->tm_mday - 1;
-  assert(yday == tm->tm_yday || tm->tm_yday == 367);
-  tm->tm_yday = yday;
+  /* %j can name a day that does not match the month and day of the month. */
+  tm->tm_yday = d[mon] + leap_day + tm->tm_mday - 1;
 }
 
 static jv f_strptime(jq_state *jq, jv a, jv b) {
