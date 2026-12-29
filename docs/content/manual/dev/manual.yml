@@ -3762,11 +3762,10 @@ sections:
           left-hand side of an equals - whichever paths it selects from the
           input will be where the assignment is performed.
 
-          When assigning to multiple slices of the same array, changing
-          the length of one slice can shift the elements at the remaining
-          paths. For example, in `(.[0:2], .[5:7]) = []`, removing the
-          first two elements changes which elements are at indices 5 and 6.
-          To remove both slices from the original array, use
+          When assigning to multiple slices of the same array, the paths
+          are selected from the original input and the assignments are
+          applied in reverse order. For example, `(.[0:2], .[5:7]) = []`
+          removes both slices from the original array, equivalent to
           `del(.[0:2], .[5:7])`.
 
           This is a very powerful operation. Suppose we wanted to add a comment
