@@ -1,5 +1,7 @@
 #include <stdio.h>
 #include <assert.h>
+#include <stdint.h>
+#include <string.h>
 #include "jv_unicode.h"
 #include "jv_utf8_tables.h"
 
@@ -92,11 +94,59 @@ const char* jvp_utf8_next_multibyte(const char* in, const char* end, int* codepo
   return in + length;
 }
 
-int jvp_utf8_is_valid(const char* in, const char* end) {
-  int codepoint;
-  while ((in = jvp_utf8_next(in, end, &codepoint))) {
-    if (codepoint == -1) return 0;
+#if defined(__GNUC__) || defined(__clang__)
+#define JVP_NOINLINE __attribute__((noinline))
+#else
+#define JVP_NOINLINE
+#endif
+
+// Advance past contiguous ASCII bytes (bit 7 clear in every byte).
+// 0x8080808080808080ULL tests bit 7 of all 8 byte lanes simultaneously and
+// is byte-symmetric, so the test is endian-independent and alignment-safe.
+static inline const char* jvp_utf8_skip_ascii(const char* in, const char* end) {
+  if (end - in >= 8) {
+    while (end - in >= 32) {
+      uint64_t w0, w1, w2, w3;
+      memcpy(&w0, in, sizeof(w0));
+      memcpy(&w1, in + 8, sizeof(w1));
+      memcpy(&w2, in + 16, sizeof(w2));
+      memcpy(&w3, in + 24, sizeof(w3));
+      if ((w0 | w1 | w2 | w3) & 0x8080808080808080ULL)
+        break;
+      in += 32;
+    }
+    while (end - in >= 8) {
+      uint64_t w;
+      memcpy(&w, in, sizeof(w));
+      if (w & 0x8080808080808080ULL)
+        break;
+      in += 8;
+    }
   }
+  while (in < end && !(*in & 0x80))
+    in++;
+  return in;
+}
+
+// Cold path for strings containing non-ASCII bytes. Kept out of line so the
+// ASCII fast path in jvp_utf8_is_valid() needs no address-taken codepoint
+// slot or stack frame.
+static JVP_NOINLINE int jvp_utf8_is_valid_multibyte(const char* in, const char* end) {
+  int codepoint;
+  while (in < end) {
+    in = jvp_utf8_next_multibyte(in, end, &codepoint);
+    if (codepoint == -1)
+      return 0;
+    in = jvp_utf8_skip_ascii(in, end);
+  }
+  return 1;
+}
+
+int jvp_utf8_is_valid(const char* in, const char* end) {
+  assert(in <= end);
+  in = jvp_utf8_skip_ascii(in, end);
+  if (in < end)
+    return jvp_utf8_is_valid_multibyte(in, end);
   return 1;
 }
 
