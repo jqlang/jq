@@ -1628,6 +1628,26 @@ static int setenv(const char *var, const char *val, int ovr)
 }
 #endif
 
+#ifdef HAVE_TIMEGM
+/*
+ * timegm() on macOS fails for dates before 1900. The Gregorian calendar repeats
+ * every 400 years (146097 days, a whole number of weeks), so convert the same
+ * date in a later cycle and shift the result back.
+ */
+static time_t my_timegm(struct tm *tm) {
+#ifdef __APPLE__
+  if (tm->tm_year < 800 && tm->tm_year > INT_MIN / 2) {
+    int cycles = 2 - tm->tm_year / 400;
+    tm->tm_year += cycles * 400;
+    time_t t = timegm(tm);
+    tm->tm_year -= cycles * 400;
+    return t - cycles * (146097LL * 24 * 60 * 60);
+  }
+#endif
+  return timegm(tm);
+}
+#endif
+
 /*
  * mktime() has side-effects and anyways, returns time in the local
  * timezone, not UTC.  We want timegm(), which isn't standard.
@@ -1648,7 +1668,7 @@ static int setenv(const char *var, const char *val, int ovr)
 static time_t my_mktime(struct tm *tm) {
   tm->tm_wday = -1;
 #ifdef HAVE_TIMEGM
-  return timegm(tm);
+  return my_timegm(tm);
 #elif HAVE_TM_TM_GMT_OFF
 
   time_t t = mktime(tm);
@@ -1870,7 +1890,7 @@ static int jv2tm(jv a, struct tm *tm, int localtime) {
     mktime(tm);
   } else {
 #ifdef HAVE_TIMEGM
-    timegm(tm);
+    my_timegm(tm);
 #elif HAVE_TM_TM_GMT_OFF
     // tm->tm_gmtoff = 0;
     tm->tm_zone = "GMT";

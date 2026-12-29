@@ -14,6 +14,16 @@ map(gmtime) | . == sort
 [-1.5,-1,-0.5,0,0.5,1,1.5]
 true
 
+# timegm() on macOS fails for dates before 1900
+[-2208988801,-30641760000,-62135596800,-62198755200 | gmtime | mktime]
+null
+[-2208988801,-30641760000,-62135596800,-62198755200]
+
+# the date is before 1900 only once the fields are normalized
+[[1900,-1,31,0,0,0,0,0],[2300,-11,-146000,0,0,0,0,0] | [mktime, strftime("%Y-%m-%d %A %j")]]
+null
+[[-2209075200,"1899-12-31 Sunday 365"],[-2229552000,"1899-05-08 Monday 128"]]
+
 # todate output can be read back by fromdate for years outside 1000 to 9999
 [-62135596800,-30641760000,253402300800,316995119507,-62167219200,-62198755200 | todate | [., fromdate]]
 null
