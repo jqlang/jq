@@ -2590,7 +2590,19 @@ sections:
           value other `false` and `null`, the default `42` is not
           produced.
 
+          Assignment binds more tightly than `//`. For example,
+          `.a = .b // "default"` means `(.a = .b) // "default"`.
+          Even if `.b` is missing, the assignment produces an object,
+          so `//` keeps that object. To give `.a` a default value,
+          write `.a = (.b // "default")`.
+
         examples:
+          - program: '.a = .b // "default"'
+            input: '{}'
+            output: ['{"a":null}']
+          - program: '.a = (.b // "default")'
+            input: '{}'
+            output: ['{"a":"default"}']
           - program: 'empty // 42'
             input: 'null'
             output: ['42']

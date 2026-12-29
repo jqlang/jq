@@ -823,6 +823,14 @@ false
 null
 [false, true]
 
+.a = .b // "default"
+{}
+{"a":null}
+
+.a = (.b // "default")
+{}
+{"a":"default"}
+
 empty // 42
 null
 42
