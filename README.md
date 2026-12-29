@@ -55,6 +55,10 @@ sudo make install
 sudo ldconfig                  # on Linux, if jq cannot find libjq.so
 ```
 
+If Libtool rejects `libonig.la` in a path with spaces, install the system
+Oniguruma development files and run `./configure` without `--with-oniguruma=builtin`.
+Run `make clean` before retrying `make` to remove the stale `libjq.la`.
+
 Build a statically linked version:
 
 ```console
