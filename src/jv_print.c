@@ -141,6 +141,9 @@ static void jvp_dump_string(jv str, int ascii_only, FILE* F, jv* S, int T) {
       unsigned char b = *cstart;
       if (b < 0x20 || b == '"' || b == '\\' || b == 0x7F || (ascii_only && b >= 0x80))
         break;
+      // C1 control characters (U+0080 through U+009F) are encoded as C2 80 through C2 9F.
+      if (b == 0xC2 && (unsigned char)cstart[1] < 0xA0)
+        break;
     }
     if (cstart > i)
       put_buf(i, cstart - i, F, S, T);
@@ -155,8 +158,8 @@ static void jvp_dump_string(jv str, int ascii_only, FILE* F, jv* S, int T) {
         put_char('\\', F, S, T);
       }
       put_char(c, F, S, T);
-    } else if (c < 0x20 || c == 0x7F) {
-      // ASCII control character
+    } else if (c < 0x20 || (0x7F <= c && c <= 0x9F)) {
+      // control character
       switch (c) {
       case '\b':
         put_char('\\', F, S, T);

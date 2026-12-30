@@ -108,6 +108,9 @@ Like \fB\-r\fR but jq won\'t print a newline after each output\.
 .IP
 jq usually outputs non\-ASCII Unicode codepoints as UTF\-8, even if the input specified them as escape sequences (like "\eu03bc")\. Using this option, you can force jq to produce pure ASCII output with every non\-ASCII character replaced with the equivalent escape sequence\.
 .
+.IP
+Control characters in strings (U+0000 through U+001F and U+007F through U+009F) are always written as escape sequences, except in strings that \fB\-\-raw\-output\fR prints without quotes\.
+.
 .TP
 \fB\-\-sort\-keys\fR / \fB\-S\fR:
 .

@@ -161,6 +161,10 @@ sections:
         ASCII output with every non-ASCII character replaced with the
         equivalent escape sequence.
 
+        Control characters in strings (U+0000 through U+001F and
+        U+007F through U+009F) are always written as escape sequences,
+        except in strings that `--raw-output` prints without quotes.
+
       * `--sort-keys` / `-S`:
 
         Output the fields of each object with the keys in sorted order.
