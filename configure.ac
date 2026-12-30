@@ -304,6 +304,19 @@ AS_IF([test "x`uname -s 2>/dev/null`" = "xSunOS"], [
 ])
 
 
+dnl Libtool expands the bundled libonig.la to an absolute path, then splits
+dnl dependency_libs on spaces when writing libjq.lai. Keep the relative name
+dnl for this build. Libtool still records the install path in libjq.lai.
+AS_IF([test "x$build_oniguruma" = xyes], [
+  AS_CASE([$ac_pwd], [*" "*], [
+    AC_CONFIG_COMMANDS([libonig-path], [
+      sed 's|newdependency_libs="$abs_ladir/$laname |newdependency_libs="$ladir/$laname |' \
+        libtool > "$ac_tmp/libtool" && chmod +x "$ac_tmp/libtool" && mv "$ac_tmp/libtool" libtool ||
+        AC_MSG_ERROR([cannot adjust the bundled Oniguruma path in libtool])
+    ])
+  ])
+])
+
 AC_CONFIG_MACRO_DIRS([config/m4 m4])
 AC_CONFIG_FILES([Makefile libjq.pc])
 AC_OUTPUT
