@@ -855,6 +855,30 @@ block gen_reduce(block source, block matcher, block init, block body) {
 
 block gen_foreach(block source, block matcher, block init, block update, block extract) {
   block state_var = gen_op_var_fresh(STOREV, "foreach");
+  block body = BLOCK(gen_op_bound(LOADVN, state_var),
+                     // generate updated state
+                     update,
+                     // save the updated state for value extraction
+                     gen_op_simple(DUP),
+                     // save new state
+                     gen_op_bound(STOREV, state_var),
+                     // extract an output...
+                     extract);
+  if (block_is_single(matcher) && matcher.first->op == STOREV) {
+    // A plain variable binding only stores the value, so it cannot affect
+    // the path being tracked; skip the subexpression scope in that case.
+    body = bind_matcher(matcher, body);
+  } else {
+    // Destructuring indexes into the yielded value; do it in a subexpression
+    // so that it does not contribute to the path being tracked.
+    body = BLOCK(gen_op_simple(DUP),
+                 gen_op_simple(SUBEXP_BEGIN),
+                 bind_alternation_matchers(matcher,
+                                           BLOCK(gen_op_simple(SUBEXP_END),
+                                                 gen_op_simple(POP),
+                                                 gen_op_simple(POP),
+                                                 body)));
+  }
   return BLOCK(gen_op_simple(DUP),
                init,
                state_var,
@@ -863,17 +887,7 @@ block gen_foreach(block source, block matcher, block init, block update, block e
                source,
                // destructure the value into variable(s) for all the code
                // in the body to see
-               bind_alternation_matchers(matcher,
-                            // load the loop state variable
-                            BLOCK(gen_op_bound(LOADVN, state_var),
-                                  // generate updated state
-                                  update,
-                                  // save the updated state for value extraction
-                                  gen_op_simple(DUP),
-                                  // save new state
-                                  gen_op_bound(STOREV, state_var),
-                                  // extract an output...
-                                  extract)));
+               body);
 }
 
 block gen_definedor(block a, block b) {
