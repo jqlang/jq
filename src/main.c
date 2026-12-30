@@ -263,8 +263,11 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
     jv msg = jv_invalid_get_msg(jv_copy(result));
     jv input_pos = jq_util_input_get_position(jq);
     if (jv_get_kind(msg) == JV_KIND_STRING) {
-      fprintf(stderr, "jq: error (at %s): %s\n",
-              jv_string_value(input_pos), jv_string_value(msg));
+      // The message may contain NUL, so it cannot be printed with "%s"
+      fprintf(stderr, "jq: error (at %s): ", jv_string_value(input_pos));
+      priv_fwrite(jv_string_value(msg), jv_string_length_bytes(jv_copy(msg)),
+          stderr, dumpopts & JV_PRINT_ISATTY);
+      fputc('\n', stderr);
     } else {
       msg = jv_dump_string(msg, 0);
       fprintf(stderr, "jq: error (at %s) (not a string): %s\n",
