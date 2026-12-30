@@ -929,21 +929,55 @@ static void jvp_clamp_slice_params(int len, int *pstart, int *pend)
 
 static int jvp_contains(jv a, jv b, int depth);
 
+static int number_cmp(const void *pa, const void *pb) {
+  return jvp_number_cmp(*(const jv *)pa, *(const jv *)pb);
+}
+
+// Mixed literal/native comparisons can round distinct literals to the same
+// double. Only search a nondecreasing slice with one number representation.
+static const jv *jvp_sorted_numbers(jv a) {
+  const jv *values = jvp_array_read(a, 0);
+  if (!values || !JVP_HAS_KIND(values[0], JV_KIND_NUMBER) || jvp_number_is_nan(values[0]))
+    return NULL;
+  for (int i = 1; i < jvp_array_length(a); i++)
+    if (values[i].kind_flags != values[0].kind_flags ||
+        jvp_number_is_nan(values[i]) || jvp_number_cmp(values[i - 1], values[i]) > 0)
+      return NULL;
+  return values;
+}
+
 static int jvp_array_contains(jv a, jv b, int depth) {
-  int r = 1;
+  int n = jvp_array_length(a);
+  // Check order once, after successful searches have skipped at least twice
+  // the array length. Early misses and repeated front matches stay cheap.
+  int64_t budget = depth == 1 && n >= 64 ? 2LL * n : 0;
+  const jv *sorted = NULL;
   jv_array_foreach(b, bi, belem) {
     int ri = 0;
-    jv_array_foreach(a, ai, aelem) {
-      ri = jvp_contains(aelem, jv_copy(belem), depth);
-      if (ri) break;
+    int skipped = 0;
+    if (sorted && belem.kind_flags == sorted[0].kind_flags &&
+        !jvp_number_is_nan(belem)) {
+      ri = bsearch(&belem, sorted, n, sizeof(jv), number_cmp) != NULL;
+    } else {
+      jv_array_foreach(a, ai, aelem) {
+        ri = jvp_contains(aelem, jv_copy(belem), depth);
+        if (ri) {
+          skipped = ai;
+          break;
+        }
+      }
+    }
+    if (ri > 0 && budget > 0 && skipped && JVP_HAS_KIND(belem, JV_KIND_NUMBER) &&
+        belem.kind_flags == jvp_array_read(a, 0)->kind_flags) {
+      budget -= skipped;
+      if (budget <= 0 && jvp_array_length(b) - bi > 16)
+        sorted = jvp_sorted_numbers(a);
     }
     jv_free(belem);
-    if (ri <= 0) {
-      r = ri;
-      break;
-    }
+    if (ri <= 0)
+      return ri;
   }
-  return r;
+  return 1;
 }
 
 

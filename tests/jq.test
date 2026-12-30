@@ -1838,6 +1838,30 @@ map(.[1] as $needle | .[0] | contains($needle))
 [[[],[]], [[1,2,3], [1,2]], [[1,2,3], [3,1]], [[1,2,3], [4]], [[1,2,3], [1,4]]]
 [true, true, true, false, false]
 
+# Use native numbers for both misses just outside the sorted slice.
+[range(130) | . + 0][1:129] | .[80:] as $r | [contains($r + $r), contains($r + [0 + 0]), contains($r + [129 + 0]), contains($r + [1,128]), contains($r + [nan]), .[0], .[-1]]
+null
+[true,false,false,true,false,1,128]
+
+# Check the end of the array for an inversion or NaN before using binary search.
+[range(128) | . + 0] as $a | $a[80:] as $r | [($a + [-1 + 0] | contains($r + [-1 + 0])), ($a + [nan] | contains($r + [nan])), ($a + [infinite] | contains($r + [infinite]))]
+null
+[true,false,true]
+
+# With decnum, two literals compare exactly but adding zero produces a double.
+([range(128)] | tojson | fromjson) as $a | ($a[80:] + [1.00,10e-1,-0]) as $r | $a + [9007199254740992] | [contains($r), contains($r + [9007199254740993]) == (have_decnum | not), contains($r + [9007199254740993 + 0]), contains($r + [1.00000000000000001]) == (have_decnum | not)]
+null
+[true,true,true,true]
+
+([range(128)] | tojson | fromjson) as $a | $a[80:] as $r | [($a + [9007199254740992 + 0] | contains($r + [9007199254740993])), ($a + ["foobar", [1,2]] | contains($r + ["bar", [2]]))]
+null
+[true,true]
+
+# With decnum, the computed double compares equal to both distinct literals.
+[range(128) | 9007199254740993] + [9007199254740992 + 0, 9007199254740992] | contains([range(24) | 9007199254740992])
+null
+true
+
 map(.[1] as $needle | .[0] | contains($needle))
 [[["foobar", "foobaz"], ["baz", "bar"]], [["foobar", "foobaz"], ["foo"]], [["foobar", "foobaz"], ["blap"]]]
 [true, true, false]
