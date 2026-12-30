@@ -875,12 +875,18 @@ jq: error: circular import of cycle_self.jq
 jq: 1 compile error
 jq: error loading data file bad.json: Unfinished JSON term at EOF at line 1, column 1
 jq: 1 compile error
+jq: error: module not found: nonexist
+jq: 1 compile error
+jq: error: jq: error: library should only have function definitions, not a main expression
+jq: 1 compile error
 EOF
 printf '{' > $d/bad.json
 : > $d/out
 for prog in 'import "nonexist" as x; .' 'import "a/../b" as x; .' \
-            'import "cycle_self" as s; .' 'import "bad" as $b; .'; do
-  if $VALGRIND $Q $JQ -L "$mods" -L "$d" -n "$prog" 2>> $d/out; then
+            'import "cycle_self" as s; .' 'import "bad" as $b; .' \
+            'import "nonexist" as x {optional: [1]}; .' \
+            'include "yes-main-program"; .'; do
+  if $VALGRIND $Q $JQ -L "$mods" -L "$d" -L "$JQTESTDIR" -n "$prog" 2>> $d/out; then
     echo "Module error expected for: $prog" 1>&2
     exit 1
   fi
