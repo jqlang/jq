@@ -7,6 +7,8 @@ def group_by(f): _group_by_impl(map([f]));
 def unique_by(f): _unique_by_impl(map([f]));
 def max_by(f): _max_by_impl(map([f]));
 def min_by(f): _min_by_impl(map([f]));
+def max(f): reduce (f | [.]) as $x (null; if . == null or $x[0] > .[0] then $x else . end) | select(.) | .[0];
+def min(f): reduce (f | [.]) as $x (null; if . == null or $x[0] < .[0] then $x else . end) | select(.) | .[0];
 def add(f): reduce f as $x (null; . + $x);
 def add: add(.[]);
 def del(f): delpaths([path(f)]);
