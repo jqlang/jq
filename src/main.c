@@ -103,7 +103,7 @@ static void usage(int code, int keep_it_short) {
       "      --stream-errors       implies --stream and report parse error as\n"
       "                            an array;\n"
       "      --seq                 parse input/output as application/json-seq;\n"
-      "  -f, --from-file           load the filter from a file;\n"
+      "  -f, --from-file           load the filter from a file ('-' for stdin);\n"
       "  -L, --library-path dir    search modules from the directory;\n"
       "      --arg name value      set $name to the string value;\n"
       "      --argjson name value  set $name to the JSON value;\n"
@@ -132,6 +132,22 @@ static void die(void) {
   fprintf(stderr, "Use jq --help for help with command-line options,\n");
   fprintf(stderr, "or see the jq manpage, or online docs at https://jqlang.org\n");
   exit(2);
+}
+
+static jv load_program(const char *filename) {
+  if (strcmp(filename, "-") != 0)
+    return jv_load_file(filename, 1);
+
+  jq_util_input_state *state = jq_util_input_init(NULL, NULL);
+  jq_util_input_set_parser(state, NULL, 1);
+  jq_util_input_add_input(state, "-");
+  jv source = jq_util_input_next_input(state);
+  if (jq_util_input_errors(state)) {
+    jv_free(source);
+    source = jv_invalid(); // the input reader already reported the error
+  }
+  jq_util_input_free(&state);
+  return source;
 }
 
 static int isoptish(const char* text) {
@@ -329,6 +345,7 @@ int main(int argc, char* argv[]) {
   int compiled = 0;
   int parser_flags = 0;
   int nfiles = 0;
+  int has_named_input = 0;
   int last_result = -1; /* -1 = no result, 0=null or false, 1=true */
   int badwrite;
   int options = 0;
@@ -395,6 +412,8 @@ int main(int argc, char* argv[]) {
       } else {
         jq_util_input_add_input(input_state, argv[i]);
         nfiles++;
+        if (strcmp(argv[i], "-") != 0)
+          has_named_input = 1;
       }
     } else if (!strcmp(argv[i], "--")) {
       args_done = 1;
@@ -637,12 +656,18 @@ int main(int argc, char* argv[]) {
   if (!program) usage(2, 1);
 
   if (options & FROM_FILE) {
+    if (!strcmp(program, "-") && !has_named_input && !(options & PROVIDE_NULL)) {
+      fprintf(stderr, "jq: specify an input file or use -n when reading the filter from stdin\n");
+      ret = JQ_ERROR_SYSTEM;
+      goto out;
+    }
     char *program_origin = jv_mem_strdup(program);
 
-    jv data = jv_load_file(program, 1);
+    jv data = load_program(program);
     if (!jv_is_valid(data)) {
       data = jv_invalid_get_msg(data);
-      fprintf(stderr, "jq: %s\n", jv_string_value(data));
+      if (jv_get_kind(data) == JV_KIND_STRING)
+        fprintf(stderr, "jq: %s\n", jv_string_value(data));
       jv_mem_free(program_origin);
       jv_free(data);
       ret = JQ_ERROR_SYSTEM;
