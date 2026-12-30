@@ -1946,6 +1946,8 @@ static jv jvp_object_merge_recursive(jv a, jv b, int depth) {
     if (jv_is_valid(elem) &&
         JVP_HAS_KIND(elem, JV_KIND_OBJECT) &&
         JVP_HAS_KIND(v, JV_KIND_OBJECT)) {
+      // Take elem out of a, so that merging into elem does not copy it.
+      a = jv_object_set(a, jv_copy(k), jv_null());
       jv merged = jvp_object_merge_recursive(elem, v, depth + 1);
       if (!jv_is_valid(merged)) {
         jv_free(k);

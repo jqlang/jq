@@ -3140,6 +3140,21 @@ try (reduce range(10001) as $_ ([]; [.]) as $x | $x | contains($x)) catch .
 null
 "Containment check too deep"
 
+# merging into a nested object does not change other references to it
+{a:{b:1}} as $x | ($x * {a:{c:2}}), ($x * {a:{b:{d:3}}}), $x
+null
+{"a":{"b":1,"c":2}}
+{"a":{"b":{"d":3}}}
+{"a":{"b":1}}
+
+{a:{b:1}} | [., .] | .[0] *= {a:{c:2}}
+null
+[{"a":{"b":1,"c":2}},{"a":{"b":1}}]
+
+{a:{b:{c:1}}} as $x | $x * $x * {a:{b:{d:$x}}}
+null
+{"a":{"b":{"c":1,"d":{"a":{"b":{"c":1}}}}}}
+
 # regression test for CVE-2026-43896
 reduce range(10000) as $_ ({}; {a: .}) as $x | $x * $x | length
 null
