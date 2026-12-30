@@ -237,6 +237,11 @@ static void run_jq_tests(jv lib_dirs, int verbose, FILE *testdata, int skip, int
         printf(" for test at line number %u, %s\n", lineno, prog);
         invalid++;
         pass = 0;
+      } else if (jv_invalid_has_msg(jv_copy(extra))) {
+        printf("*** Unexpected runtime error: ");
+        jv_dump(jv_invalid_get_msg(extra), 0);
+        printf(" for test: %s\n", prog);
+        pass = 0;
       } else {
         jv_free(extra);
       }

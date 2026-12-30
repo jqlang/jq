@@ -151,7 +151,23 @@ Test #1: '., .' at line number 1
 0 of 1 tests passed (1 malformed, 0 skipped)
 EOF
 
-for test in erroneous-result insufficient-results superfluous-result; do
+cat > $d/runtime-error.test <<'EOF'
+error("before output")
+null
+
+., error("after output")
+1
+1
+EOF
+cat > $d/runtime-error.expected <<'EOF'
+Test #1: 'error("before output")' at line number 1
+*** Unexpected runtime error: "before output" for test: error("before output")
+Test #2: '., error("after output")' at line number 4
+*** Unexpected runtime error: "after output" for test: ., error("after output")
+0 of 2 tests passed (0 malformed, 0 skipped)
+EOF
+
+for test in erroneous-result insufficient-results superfluous-result runtime-error; do
   ret=0
   # Keep memory errors distinct from the expected test failure status.
   if [ -n "$VALGRIND" ]; then
