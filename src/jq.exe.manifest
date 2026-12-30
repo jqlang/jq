@@ -26,6 +26,10 @@
       <!-- Paths longer than MAX_PATH (260) work when the
            LongPathsEnabled registry value is set (Windows 10 1607+). -->
       <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+      <!-- The C library takes file names and environment variables in the
+           process code page. Make it UTF-8, like all strings in jq
+           (Windows 10 1903+). -->
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
     </windowsSettings>
   </application>
 </assembly>
