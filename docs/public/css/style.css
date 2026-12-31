@@ -37,7 +37,7 @@ section[id] {
   padding: .7rem;
 }
 .offcanvas-md {
-  --bs-offcanvas-width: auto;
+  --bs-offcanvas-width: 20rem;
 }
 
 ul {
@@ -113,4 +113,8 @@ mark {
       background-color: var(--bs-secondary-bg-subtle);
     }
   }
+}
+
+#contents [aria-expanded=false] > .bi-chevron-up::before {
+  rotate: 180deg;
 }
