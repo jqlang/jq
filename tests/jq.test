@@ -2424,6 +2424,11 @@ include "shadow1"; include "shadow2"; e
 null
 3
 
+# in a module, its own function comes before an included one of the same name
+include "shadow3"; [e, f]
+null
+[4,4]
+
 import "shadow1" as f; import "shadow2" as f; import "shadow1" as e; [e::e, f::e]
 null
 [2,3]
