@@ -12,6 +12,38 @@ JQTESTDIR=$(cd "$(dirname "$0")" && pwd)
 JQBASEDIR=$JQTESTDIR/..
 JQ=${JQ:-$JQBASEDIR/jq}
 
+clean=true
+d=
+clean () {
+    if ! $clean; then
+        echo "See temp files in $d!"
+    elif [ -n "$d" ]; then
+        rm -rf "$d"
+    fi
+}
+trap clean EXIT
+d=$(mktemp -d -t jqXXXXXX || true)
+if [ -z "$d" ]; then
+    echo "Your OS does not support mktemp(1) -d" 1>&2
+    exit 1
+fi
+
+# The drivers split command lines such as "$JQ -b" on whitespace.
+# Give each suite private, space-free paths, including after it changes directory.
+case $JQTESTDIR in
+    *" "*)
+        ln -s "$JQBASEDIR" "$d/src"
+        JQBASEDIR=$d/src
+        JQTESTDIR=$JQBASEDIR/tests
+        ;;
+esac
+case $JQ in
+    /*" "*/jq)
+        ln -s "${JQ%/*}" "$d/build"
+        JQ=$d/build/jq
+        ;;
+esac
+
 # Some tests have locale-dependent output; use C locale.  Fixes #3038
 LC_ALL=C
 export LC_ALL
@@ -29,19 +61,3 @@ else
 fi
 
 mods=$JQTESTDIR/modules
-
-clean=true
-d=
-clean () {
-    if ! $clean; then
-        echo "See temp files in $d!"
-    elif [ -n "$d" ]; then
-        rm -rf "$d"
-    fi
-}
-trap clean EXIT
-d=$(mktemp -d -t jqXXXXXX || true)
-if [ -z "$d" ]; then
-    echo "Your OS does not support mktemp(1) -d" 1>&2
-    exit 1
-fi

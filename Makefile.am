@@ -155,7 +155,7 @@ if !WIN32
 TESTS += tests/optionaltest
 endif
 
-AM_TESTS_ENVIRONMENT = JQ=$(abs_builddir)/jq
+AM_TESTS_ENVIRONMENT = JQ="$(abs_builddir)/jq"
 if ENABLE_VALGRIND
 AM_TESTS_ENVIRONMENT += ENABLE_VALGRIND=1
 endif

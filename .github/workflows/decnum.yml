@@ -8,11 +8,16 @@ on:
 jobs:
   disabled:
     runs-on: ubuntu-26.04
+    # Exercise the bundled build and test drivers in a path with spaces.
+    defaults:
+      run:
+        working-directory: jq build
     steps:
       - name: Clone repository
         uses: actions/checkout@v7.0.1
         with:
           submodules: true
+          path: jq build
       - name: Install packages
         run: |
           sudo apt-get update
@@ -23,6 +28,7 @@ jobs:
           ./configure \
             --disable-docs \
             --disable-maintainer-mode \
+            --with-oniguruma=builtin \
             --disable-decnum
           make -j"$(nproc)"
           file ./jq
@@ -38,5 +44,5 @@ jobs:
           name: test-logs-decnum-disabled
           retention-days: 7
           path: |
-            test-suite.log
-            tests/*.log
+            jq build/test-suite.log
+            jq build/tests/*.log
