@@ -176,6 +176,9 @@ static jv find_lib(jq_state *jq, jv rel_path, jv search, const char *suffix, jv 
   search = jv_array_get(search, 0);
 
   jv bname = jv_basename(jv_copy(rel_path));
+  // An empty rel_path stands for the single file ~/.jq (see load_program()),
+  // so do not look for it in subdirectories such as ~/jq/main.jq.
+  int try_subdirs = jv_string_value(rel_path)[0] != '\0';
 
   jv_array_foreach(search, i, spath) {
     if (jv_get_kind(spath) == JV_KIND_NULL) {
@@ -193,7 +196,7 @@ static jv find_lib(jq_state *jq, jv rel_path, jv search, const char *suffix, jv 
                                             jv_string_value(rel_path),
                                             suffix));
     ret = stat(jv_string_value(testpath),&st);
-    if (ret == -1 && errno == ENOENT) {
+    if (ret == -1 && errno == ENOENT && try_subdirs) {
       jv_free(testpath);
       // Try ${search_dir}/$(dirname ${rel_path})/jq/main.jq
       testpath = jq_realpath(jv_string_fmt("%s/%s/%s%s",
@@ -203,7 +206,7 @@ static jv find_lib(jq_state *jq, jv rel_path, jv search, const char *suffix, jv 
                                            suffix));
       ret = stat(jv_string_value(testpath),&st);
     }
-    if (ret == -1 && errno == ENOENT) {
+    if (ret == -1 && errno == ENOENT && try_subdirs) {
       jv_free(testpath);
       // Try ${search_dir}/${rel_path}/$(basename ${rel_path}).jq
       testpath = jq_realpath(jv_string_fmt("%s/%s/%s%s",
