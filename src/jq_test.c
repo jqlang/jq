@@ -15,6 +15,7 @@ static void run_jq_start_state_tests(void);
 static void run_jq_compile_args_tests(void);
 static void run_jq_recompile_tests(void);
 static void run_jq_exhaust_and_reuse_tests(void);
+static void run_jq_error_cb_tests(void);
 #ifdef HAVE_PTHREAD
 static void run_jq_pthread_tests(void);
 #endif
@@ -55,6 +56,7 @@ int jq_testsuite(jv libdirs, int verbose, int argc, char* argv[]) {
   run_jq_compile_args_tests();
   run_jq_recompile_tests();
   run_jq_exhaust_and_reuse_tests();
+  run_jq_error_cb_tests();
 #ifdef HAVE_PTHREAD
   run_jq_pthread_tests();
 #endif
@@ -517,6 +519,16 @@ static void run_jq_exhaust_and_reuse_tests(void) {
   assert(!jv_is_valid(r));
   jv_free(r);
 
+  jq_teardown(&jq);
+}
+
+
+static void run_jq_error_cb_tests(void) {
+  printf("Test jq default error callback\n");
+  fflush(stdout);
+  jq_state *jq = jq_init();
+  assert(jq);
+  jq_report_error(jq, jv_invalid_with_msg(jv_null()));
   jq_teardown(&jq);
 }
 
