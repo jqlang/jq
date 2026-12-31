@@ -579,7 +579,7 @@ static const unsigned char *find_string(const unsigned char *, int *, const char
 #define HOURSPERDAY     24
 
 #define HERE_D_T_FMT    "%a %b %e %H:%M:%S %Y"
-#define HERE_D_FMT      "%y/%m/%d"
+#define HERE_D_FMT      "%m/%d/%y"
 #define HERE_T_FMT_AMPM "%I:%M:%S %p"
 #define HERE_T_FMT      "%H:%M:%S"
 
@@ -786,7 +786,7 @@ recurse:
         case 'x':	/* The date, using the locale's format. */
             /* fall through */
 
-        case 'D':	/* The date as "%y/%m/%d". */
+        case 'D':	/* The date as "%m/%d/%y". */
         {
             new_fmt = HERE_D_FMT;
             LEGAL_ALT(0);
