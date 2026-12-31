@@ -3666,9 +3666,10 @@ sections:
       - title: "Arithmetic update-assignment: `+=`, `-=`, `*=`, `/=`, `%=`, `//=`"
         body: |
 
-          jq has a few operators of the form `a op= b`, which are all
-          equivalent to `(b as $b | a |= . op $b)`. So, `+= 1` can be
-          used to increment values, being the same as `|= . + 1`.
+          jq has a few operators of the form `a op= b`. Except for
+          `//=`, they are all equivalent to `(b as $b | a |= . op $b)`.
+          So, `+= 1` can be used to increment values, being the same as
+          `|= . + 1`.
 
           Note that the right-hand side `b` is evaluated with the same
           input as the left-hand side, not with the value at the path
@@ -3677,6 +3678,12 @@ sections:
           `.a`.
           If `b` outputs multiple values, then `a op= b` outputs one
           result for each of them.
+
+          `a //= b` sets the values at the paths of `a` that are `null`
+          or `false` to `b`. The paths are determined first, and `b` is
+          evaluated only if there is such a value. Otherwise the input
+          is output once, unchanged, even if `b` would output no values
+          or multiple values.
 
         examples:
           - program: .foo += 1
@@ -3688,6 +3695,9 @@ sections:
           - program: '.a += (1,2)'
             input: '{"a": 0}'
             output: ['{"a": 1}', '{"a": 2}']
+          - program: '.[] //= error("unset")'
+            input: '[1, 2]'
+            output: ['[1, 2]']
 
       - title: "Plain assignment: `=`"
         body: |

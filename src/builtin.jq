@@ -150,6 +150,25 @@ def all(condition): all(.[]; condition);
 def any(condition): any(.[]; condition);
 def all: all(.[]; .);
 def any: any(.[]; .);
+def _altassign(paths; value):
+    # Write back the values before the first missing one, so that invalid
+    # paths still raise errors. Later paths refer to the updated input.
+    reduce path(paths) as $p ([., null];
+        if .[1] or (.[0] | getpath($p) | not)
+        then setpath([1, (.[1] | length)]; $p)
+        else setpath([0] + $p; .[0] | getpath($p))
+        end
+    )
+    | .[1] as $paths
+    | .[0]
+    | if $paths == null then .
+      else
+        value as $v
+        | reduce $paths[] as $p (.;
+            # `// $v` would hold a reference to . and copy it on each update
+            setpath($p; getpath($p) | if . then . else $v end)
+        )
+      end;
 def nth($n; g):
   if $n < 0 then error("nth doesn't support negative indices")
   else first(skip($n; g)) end;

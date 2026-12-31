@@ -515,15 +515,6 @@ static block gen_format(block a, jv fmt) {
   return BLOCK(a, gen_call("format", gen_lambda(gen_const(fmt))));
 }
 
-static block gen_definedor_assign(block object, block val) {
-  block tmp = gen_op_var_fresh(STOREV, "tmp");
-  return BLOCK(gen_op_simple(DUP),
-               val, tmp,
-               gen_call("_modify", BLOCK(gen_lambda(object),
-                                         gen_lambda(gen_definedor(gen_noop(),
-                                                                  gen_op_bound(LOADV, tmp))))));
-}
-
 static block gen_update(block object, block val, int optype) {
   block tmp = gen_op_var_fresh(STOREV, "tmp");
   return BLOCK(gen_op_simple(DUP),
@@ -541,7 +532,7 @@ static block gen_loc_object(location *loc, struct locfile *locations) {
 }
 
 
-#line 545 "src/parser.c"
+#line 536 "src/parser.c"
 
 
 #ifdef short
@@ -931,23 +922,23 @@ static const yytype_int8 yytranslate[] =
 /* YYRLINE[YYN] -- Source line where rule number YYN was defined.  */
 static const yytype_int16 yyrline[] =
 {
-       0,   281,   281,   284,   289,   292,   307,   310,   315,   318,
-     324,   327,   330,   336,   339,   342,   348,   351,   354,   357,
-     360,   363,   366,   369,   372,   375,   378,   381,   384,   387,
-     390,   393,   396,   399,   402,   405,   408,   411,   414,   420,
-     423,   440,   444,   448,   454,   465,   470,   476,   479,   484,
-     488,   495,   498,   504,   511,   514,   517,   523,   526,   529,
-     535,   538,   544,   547,   550,   558,   562,   565,   568,   571,
-     574,   577,   580,   583,   586,   590,   596,   599,   602,   605,
-     608,   611,   614,   617,   620,   623,   626,   629,   632,   635,
-     638,   641,   644,   647,   650,   657,   660,   663,   666,   669,
-     673,   676,   680,   698,   702,   706,   709,   721,   726,   727,
-     728,   729,   732,   735,   740,   745,   748,   753,   756,   761,
-     765,   768,   773,   776,   781,   784,   789,   792,   795,   798,
-     801,   804,   812,   818,   821,   824,   827,   830,   833,   836,
-     839,   842,   845,   848,   851,   854,   857,   860,   863,   866,
-     869,   875,   878,   881,   886,   889,   892,   895,   899,   904,
-     908,   912,   916,   920,   928,   934,   937
+       0,   272,   272,   275,   280,   283,   298,   301,   306,   309,
+     315,   318,   321,   327,   330,   333,   339,   342,   345,   348,
+     351,   354,   357,   360,   363,   366,   369,   372,   375,   378,
+     381,   384,   387,   390,   393,   396,   399,   402,   405,   411,
+     414,   431,   435,   439,   445,   456,   461,   467,   470,   475,
+     479,   486,   489,   495,   502,   505,   508,   514,   517,   520,
+     526,   529,   535,   538,   541,   549,   553,   556,   559,   562,
+     565,   568,   571,   574,   577,   581,   587,   590,   593,   596,
+     599,   602,   605,   608,   611,   614,   617,   620,   623,   626,
+     629,   632,   635,   638,   641,   648,   651,   654,   657,   660,
+     664,   667,   671,   689,   693,   697,   700,   712,   717,   718,
+     719,   720,   723,   726,   731,   736,   739,   744,   747,   752,
+     756,   759,   764,   767,   772,   775,   780,   783,   786,   789,
+     792,   795,   803,   809,   812,   815,   818,   821,   824,   827,
+     830,   833,   836,   839,   842,   845,   848,   851,   854,   857,
+     860,   866,   869,   872,   877,   880,   883,   886,   890,   895,
+     899,   903,   907,   911,   919,   925,   928
 };
 #endif
 
@@ -1980,211 +1971,211 @@ yydestruct (const char *yymsg,
     case YYSYMBOL_IDENT: /* IDENT  */
 #line 37 "src/parser.y"
             { jv_free(((*yyvaluep).literal)); }
-#line 1984 "src/parser.c"
+#line 1975 "src/parser.c"
         break;
 
     case YYSYMBOL_FIELD: /* FIELD  */
 #line 37 "src/parser.y"
             { jv_free(((*yyvaluep).literal)); }
-#line 1990 "src/parser.c"
+#line 1981 "src/parser.c"
         break;
 
     case YYSYMBOL_BINDING: /* BINDING  */
 #line 37 "src/parser.y"
             { jv_free(((*yyvaluep).literal)); }
-#line 1996 "src/parser.c"
+#line 1987 "src/parser.c"
         break;
 
     case YYSYMBOL_LITERAL: /* LITERAL  */
 #line 37 "src/parser.y"
             { jv_free(((*yyvaluep).literal)); }
-#line 2002 "src/parser.c"
+#line 1993 "src/parser.c"
         break;
 
     case YYSYMBOL_FORMAT: /* FORMAT  */
 #line 37 "src/parser.y"
             { jv_free(((*yyvaluep).literal)); }
-#line 2008 "src/parser.c"
+#line 1999 "src/parser.c"
         break;
 
     case YYSYMBOL_QQSTRING_TEXT: /* QQSTRING_TEXT  */
 #line 37 "src/parser.y"
             { jv_free(((*yyvaluep).literal)); }
-#line 2014 "src/parser.c"
+#line 2005 "src/parser.c"
         break;
 
     case YYSYMBOL_Module: /* Module  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2020 "src/parser.c"
+#line 2011 "src/parser.c"
         break;
 
     case YYSYMBOL_Imports: /* Imports  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2026 "src/parser.c"
+#line 2017 "src/parser.c"
         break;
 
     case YYSYMBOL_FuncDefs: /* FuncDefs  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2032 "src/parser.c"
+#line 2023 "src/parser.c"
         break;
 
     case YYSYMBOL_Query: /* Query  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2038 "src/parser.c"
+#line 2029 "src/parser.c"
         break;
 
     case YYSYMBOL_Expr: /* Expr  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2044 "src/parser.c"
+#line 2035 "src/parser.c"
         break;
 
     case YYSYMBOL_Import: /* Import  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2050 "src/parser.c"
+#line 2041 "src/parser.c"
         break;
 
     case YYSYMBOL_ImportWhat: /* ImportWhat  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2056 "src/parser.c"
+#line 2047 "src/parser.c"
         break;
 
     case YYSYMBOL_ImportFrom: /* ImportFrom  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2062 "src/parser.c"
+#line 2053 "src/parser.c"
         break;
 
     case YYSYMBOL_FuncDef: /* FuncDef  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2068 "src/parser.c"
+#line 2059 "src/parser.c"
         break;
 
     case YYSYMBOL_Params: /* Params  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2074 "src/parser.c"
+#line 2065 "src/parser.c"
         break;
 
     case YYSYMBOL_Param: /* Param  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2080 "src/parser.c"
+#line 2071 "src/parser.c"
         break;
 
     case YYSYMBOL_StringStart: /* StringStart  */
 #line 37 "src/parser.y"
             { jv_free(((*yyvaluep).literal)); }
-#line 2086 "src/parser.c"
+#line 2077 "src/parser.c"
         break;
 
     case YYSYMBOL_String: /* String  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2092 "src/parser.c"
+#line 2083 "src/parser.c"
         break;
 
     case YYSYMBOL_QQString: /* QQString  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2098 "src/parser.c"
+#line 2089 "src/parser.c"
         break;
 
     case YYSYMBOL_ElseBody: /* ElseBody  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2104 "src/parser.c"
+#line 2095 "src/parser.c"
         break;
 
     case YYSYMBOL_BracketStart: /* BracketStart  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2110 "src/parser.c"
+#line 2101 "src/parser.c"
         break;
 
     case YYSYMBOL_Term: /* Term  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2116 "src/parser.c"
+#line 2107 "src/parser.c"
         break;
 
     case YYSYMBOL_Args: /* Args  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2122 "src/parser.c"
+#line 2113 "src/parser.c"
         break;
 
     case YYSYMBOL_Arg: /* Arg  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2128 "src/parser.c"
+#line 2119 "src/parser.c"
         break;
 
     case YYSYMBOL_RepPatterns: /* RepPatterns  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2134 "src/parser.c"
+#line 2125 "src/parser.c"
         break;
 
     case YYSYMBOL_Patterns: /* Patterns  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2140 "src/parser.c"
+#line 2131 "src/parser.c"
         break;
 
     case YYSYMBOL_Pattern: /* Pattern  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2146 "src/parser.c"
+#line 2137 "src/parser.c"
         break;
 
     case YYSYMBOL_ArrayPats: /* ArrayPats  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2152 "src/parser.c"
+#line 2143 "src/parser.c"
         break;
 
     case YYSYMBOL_ObjPats: /* ObjPats  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2158 "src/parser.c"
+#line 2149 "src/parser.c"
         break;
 
     case YYSYMBOL_ObjPat: /* ObjPat  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2164 "src/parser.c"
+#line 2155 "src/parser.c"
         break;
 
     case YYSYMBOL_Keyword: /* Keyword  */
 #line 37 "src/parser.y"
             { jv_free(((*yyvaluep).literal)); }
-#line 2170 "src/parser.c"
+#line 2161 "src/parser.c"
         break;
 
     case YYSYMBOL_DictPairs: /* DictPairs  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2176 "src/parser.c"
+#line 2167 "src/parser.c"
         break;
 
     case YYSYMBOL_DictPair: /* DictPair  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2182 "src/parser.c"
+#line 2173 "src/parser.c"
         break;
 
     case YYSYMBOL_DictExpr: /* DictExpr  */
 #line 38 "src/parser.y"
             { block_free(((*yyvaluep).blk)); }
-#line 2188 "src/parser.c"
+#line 2179 "src/parser.c"
         break;
 
       default:
@@ -2488,31 +2479,31 @@ yyreduce:
   switch (yyn)
     {
   case 2: /* TopLevel: Module Imports Query  */
-#line 281 "src/parser.y"
+#line 272 "src/parser.y"
                      {
   *answer = BLOCK((yyvsp[-2].blk), (yyvsp[-1].blk), gen_op_simple(TOP), (yyvsp[0].blk));
 }
-#line 2496 "src/parser.c"
+#line 2487 "src/parser.c"
     break;
 
   case 3: /* TopLevel: Module Imports FuncDefs  */
-#line 284 "src/parser.y"
+#line 275 "src/parser.y"
                         {
   *answer = BLOCK((yyvsp[-2].blk), (yyvsp[-1].blk), (yyvsp[0].blk));
 }
-#line 2504 "src/parser.c"
+#line 2495 "src/parser.c"
     break;
 
   case 4: /* Module: %empty  */
-#line 289 "src/parser.y"
+#line 280 "src/parser.y"
        {
   (yyval.blk) = gen_noop();
 }
-#line 2512 "src/parser.c"
+#line 2503 "src/parser.c"
     break;
 
   case 5: /* Module: "module" Query ';'  */
-#line 292 "src/parser.y"
+#line 283 "src/parser.y"
                    {
   if (!block_is_const((yyvsp[-1].blk))) {
     FAIL((yylsp[-1]), "Module metadata must be constant");
@@ -2526,286 +2517,286 @@ yyreduce:
     (yyval.blk) = gen_module((yyvsp[-1].blk));
   }
 }
-#line 2530 "src/parser.c"
+#line 2521 "src/parser.c"
     break;
 
   case 6: /* Imports: %empty  */
-#line 307 "src/parser.y"
+#line 298 "src/parser.y"
        {
   (yyval.blk) = gen_noop();
 }
-#line 2538 "src/parser.c"
+#line 2529 "src/parser.c"
     break;
 
   case 7: /* Imports: Import Imports  */
-#line 310 "src/parser.y"
+#line 301 "src/parser.y"
                {
   (yyval.blk) = BLOCK((yyvsp[-1].blk), (yyvsp[0].blk));
 }
-#line 2546 "src/parser.c"
+#line 2537 "src/parser.c"
     break;
 
   case 8: /* FuncDefs: %empty  */
-#line 315 "src/parser.y"
+#line 306 "src/parser.y"
        {
   (yyval.blk) = gen_noop();
 }
-#line 2554 "src/parser.c"
+#line 2545 "src/parser.c"
     break;
 
   case 9: /* FuncDefs: FuncDef FuncDefs  */
-#line 318 "src/parser.y"
+#line 309 "src/parser.y"
                  {
   (yyval.blk) = block_join((yyvsp[-1].blk), (yyvsp[0].blk));
 }
-#line 2562 "src/parser.c"
+#line 2553 "src/parser.c"
     break;
 
   case 10: /* Query: FuncDef Query  */
-#line 324 "src/parser.y"
+#line 315 "src/parser.y"
                             {
   (yyval.blk) = block_bind_referenced((yyvsp[-1].blk), (yyvsp[0].blk), OP_IS_CALL_PSEUDO);
 }
-#line 2570 "src/parser.c"
+#line 2561 "src/parser.c"
     break;
 
   case 11: /* Query: Expr "as" Patterns '|' Query  */
-#line 327 "src/parser.y"
+#line 318 "src/parser.y"
                              {
   (yyval.blk) = gen_destructure((yyvsp[-4].blk), (yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 2578 "src/parser.c"
+#line 2569 "src/parser.c"
     break;
 
   case 12: /* Query: "label" BINDING '|' Query  */
-#line 330 "src/parser.y"
+#line 321 "src/parser.y"
                           {
   jv v = jv_string_fmt("*label-%s", jv_string_value((yyvsp[-2].literal)));
   (yyval.blk) = gen_location((yyloc), locations, gen_label(jv_string_value(v), (yyvsp[0].blk)));
   jv_free((yyvsp[-2].literal));
   jv_free(v);
 }
-#line 2589 "src/parser.c"
+#line 2580 "src/parser.c"
     break;
 
   case 13: /* Query: Query '|' Query  */
-#line 336 "src/parser.y"
+#line 327 "src/parser.y"
                 {
   (yyval.blk) = block_join((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 2597 "src/parser.c"
+#line 2588 "src/parser.c"
     break;
 
   case 14: /* Query: Query ',' Query  */
-#line 339 "src/parser.y"
+#line 330 "src/parser.y"
                 {
   (yyval.blk) = gen_both((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 2605 "src/parser.c"
+#line 2596 "src/parser.c"
     break;
 
   case 15: /* Query: Expr  */
-#line 342 "src/parser.y"
+#line 333 "src/parser.y"
      {
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 2613 "src/parser.c"
+#line 2604 "src/parser.c"
     break;
 
   case 16: /* Expr: Expr "//" Expr  */
-#line 348 "src/parser.y"
+#line 339 "src/parser.y"
                {
   (yyval.blk) = gen_definedor((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 2621 "src/parser.c"
+#line 2612 "src/parser.c"
     break;
 
   case 17: /* Expr: Expr '=' Expr  */
-#line 351 "src/parser.y"
+#line 342 "src/parser.y"
               {
   (yyval.blk) = gen_call("_assign", BLOCK(gen_lambda((yyvsp[-2].blk)), gen_lambda((yyvsp[0].blk))));
 }
-#line 2629 "src/parser.c"
+#line 2620 "src/parser.c"
     break;
 
   case 18: /* Expr: Expr "or" Expr  */
-#line 354 "src/parser.y"
+#line 345 "src/parser.y"
                {
   (yyval.blk) = gen_or((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 2637 "src/parser.c"
+#line 2628 "src/parser.c"
     break;
 
   case 19: /* Expr: Expr "and" Expr  */
-#line 357 "src/parser.y"
+#line 348 "src/parser.y"
                 {
   (yyval.blk) = gen_and((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 2645 "src/parser.c"
+#line 2636 "src/parser.c"
     break;
 
   case 20: /* Expr: Expr "//=" Expr  */
-#line 360 "src/parser.y"
+#line 351 "src/parser.y"
                 {
-  (yyval.blk) = gen_definedor_assign((yyvsp[-2].blk), (yyvsp[0].blk));
+  (yyval.blk) = gen_call("_altassign", BLOCK(gen_lambda((yyvsp[-2].blk)), gen_lambda((yyvsp[0].blk))));
 }
-#line 2653 "src/parser.c"
+#line 2644 "src/parser.c"
     break;
 
   case 21: /* Expr: Expr "|=" Expr  */
-#line 363 "src/parser.y"
+#line 354 "src/parser.y"
                {
   (yyval.blk) = gen_call("_modify", BLOCK(gen_lambda((yyvsp[-2].blk)), gen_lambda((yyvsp[0].blk))));
 }
-#line 2661 "src/parser.c"
+#line 2652 "src/parser.c"
     break;
 
   case 22: /* Expr: Expr '+' Expr  */
-#line 366 "src/parser.y"
+#line 357 "src/parser.y"
               {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), '+');
 }
-#line 2669 "src/parser.c"
+#line 2660 "src/parser.c"
     break;
 
   case 23: /* Expr: Expr "+=" Expr  */
-#line 369 "src/parser.y"
+#line 360 "src/parser.y"
                {
   (yyval.blk) = gen_update((yyvsp[-2].blk), (yyvsp[0].blk), '+');
 }
-#line 2677 "src/parser.c"
+#line 2668 "src/parser.c"
     break;
 
   case 24: /* Expr: Expr '-' Expr  */
-#line 372 "src/parser.y"
+#line 363 "src/parser.y"
               {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), '-');
 }
-#line 2685 "src/parser.c"
+#line 2676 "src/parser.c"
     break;
 
   case 25: /* Expr: Expr "-=" Expr  */
-#line 375 "src/parser.y"
+#line 366 "src/parser.y"
                {
   (yyval.blk) = gen_update((yyvsp[-2].blk), (yyvsp[0].blk), '-');
 }
-#line 2693 "src/parser.c"
+#line 2684 "src/parser.c"
     break;
 
   case 26: /* Expr: Expr '*' Expr  */
-#line 378 "src/parser.y"
+#line 369 "src/parser.y"
               {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), '*');
 }
-#line 2701 "src/parser.c"
+#line 2692 "src/parser.c"
     break;
 
   case 27: /* Expr: Expr "*=" Expr  */
-#line 381 "src/parser.y"
+#line 372 "src/parser.y"
                {
   (yyval.blk) = gen_update((yyvsp[-2].blk), (yyvsp[0].blk), '*');
 }
-#line 2709 "src/parser.c"
+#line 2700 "src/parser.c"
     break;
 
   case 28: /* Expr: Expr '/' Expr  */
-#line 384 "src/parser.y"
+#line 375 "src/parser.y"
               {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), '/');
 }
-#line 2717 "src/parser.c"
+#line 2708 "src/parser.c"
     break;
 
   case 29: /* Expr: Expr '%' Expr  */
-#line 387 "src/parser.y"
+#line 378 "src/parser.y"
               {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), '%');
 }
-#line 2725 "src/parser.c"
+#line 2716 "src/parser.c"
     break;
 
   case 30: /* Expr: Expr "/=" Expr  */
-#line 390 "src/parser.y"
+#line 381 "src/parser.y"
                {
   (yyval.blk) = gen_update((yyvsp[-2].blk), (yyvsp[0].blk), '/');
 }
-#line 2733 "src/parser.c"
+#line 2724 "src/parser.c"
     break;
 
   case 31: /* Expr: Expr "%=" Expr  */
-#line 393 "src/parser.y"
+#line 384 "src/parser.y"
                  {
   (yyval.blk) = gen_update((yyvsp[-2].blk), (yyvsp[0].blk), '%');
 }
-#line 2741 "src/parser.c"
+#line 2732 "src/parser.c"
     break;
 
   case 32: /* Expr: Expr "==" Expr  */
-#line 396 "src/parser.y"
+#line 387 "src/parser.y"
                {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), EQ);
 }
-#line 2749 "src/parser.c"
+#line 2740 "src/parser.c"
     break;
 
   case 33: /* Expr: Expr "!=" Expr  */
-#line 399 "src/parser.y"
+#line 390 "src/parser.y"
                {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), NEQ);
 }
-#line 2757 "src/parser.c"
+#line 2748 "src/parser.c"
     break;
 
   case 34: /* Expr: Expr '<' Expr  */
-#line 402 "src/parser.y"
+#line 393 "src/parser.y"
               {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), '<');
 }
-#line 2765 "src/parser.c"
+#line 2756 "src/parser.c"
     break;
 
   case 35: /* Expr: Expr '>' Expr  */
-#line 405 "src/parser.y"
+#line 396 "src/parser.y"
               {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), '>');
 }
-#line 2773 "src/parser.c"
+#line 2764 "src/parser.c"
     break;
 
   case 36: /* Expr: Expr "<=" Expr  */
-#line 408 "src/parser.y"
+#line 399 "src/parser.y"
                {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), LESSEQ);
 }
-#line 2781 "src/parser.c"
+#line 2772 "src/parser.c"
     break;
 
   case 37: /* Expr: Expr ">=" Expr  */
-#line 411 "src/parser.y"
+#line 402 "src/parser.y"
                {
   (yyval.blk) = gen_binop((yyvsp[-2].blk), (yyvsp[0].blk), GREATEREQ);
 }
-#line 2789 "src/parser.c"
+#line 2780 "src/parser.c"
     break;
 
   case 38: /* Expr: Term  */
-#line 414 "src/parser.y"
+#line 405 "src/parser.y"
                   {
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 2797 "src/parser.c"
+#line 2788 "src/parser.c"
     break;
 
   case 39: /* Import: ImportWhat ';'  */
-#line 420 "src/parser.y"
+#line 411 "src/parser.y"
                {
   (yyval.blk) = (yyvsp[-1].blk);
 }
-#line 2805 "src/parser.c"
+#line 2796 "src/parser.c"
     break;
 
   case 40: /* Import: ImportWhat Query ';'  */
-#line 423 "src/parser.y"
+#line 414 "src/parser.y"
                      {
   if (!block_is_const((yyvsp[-1].blk))) {
     FAIL((yylsp[-1]), "Module metadata must be constant");
@@ -2821,38 +2812,38 @@ yyreduce:
     (yyval.blk) = gen_import_meta((yyvsp[-2].blk), (yyvsp[-1].blk));
   }
 }
-#line 2825 "src/parser.c"
+#line 2816 "src/parser.c"
     break;
 
   case 41: /* ImportWhat: "import" ImportFrom "as" BINDING  */
-#line 440 "src/parser.y"
+#line 431 "src/parser.y"
                                  {
   (yyval.blk) = gen_import(block_const((yyvsp[-2].blk)), (yyvsp[0].literal), 1);
+  block_free((yyvsp[-2].blk));
+}
+#line 2825 "src/parser.c"
+    break;
+
+  case 42: /* ImportWhat: "import" ImportFrom "as" IDENT  */
+#line 435 "src/parser.y"
+                               {
+  (yyval.blk) = gen_import(block_const((yyvsp[-2].blk)), (yyvsp[0].literal), 0);
   block_free((yyvsp[-2].blk));
 }
 #line 2834 "src/parser.c"
     break;
 
-  case 42: /* ImportWhat: "import" ImportFrom "as" IDENT  */
-#line 444 "src/parser.y"
-                               {
-  (yyval.blk) = gen_import(block_const((yyvsp[-2].blk)), (yyvsp[0].literal), 0);
-  block_free((yyvsp[-2].blk));
-}
-#line 2843 "src/parser.c"
-    break;
-
   case 43: /* ImportWhat: "include" ImportFrom  */
-#line 448 "src/parser.y"
+#line 439 "src/parser.y"
                      {
   (yyval.blk) = gen_import(block_const((yyvsp[0].blk)), jv_invalid(), 0);
   block_free((yyvsp[0].blk));
 }
-#line 2852 "src/parser.c"
+#line 2843 "src/parser.c"
     break;
 
   case 44: /* ImportFrom: String  */
-#line 454 "src/parser.y"
+#line 445 "src/parser.y"
        {
   if (!block_is_const((yyvsp[0].blk))) {
     FAIL((yylsp[0]), "Import path must be constant");
@@ -2862,168 +2853,168 @@ yyreduce:
     (yyval.blk) = (yyvsp[0].blk);
   }
 }
-#line 2866 "src/parser.c"
+#line 2857 "src/parser.c"
     break;
 
   case 45: /* FuncDef: "def" IDENT ':' Query ';'  */
-#line 465 "src/parser.y"
+#line 456 "src/parser.y"
                           {
   (yyval.blk) = gen_function(jv_string_value((yyvsp[-3].literal)), gen_noop(), (yyvsp[-1].blk));
   jv_free((yyvsp[-3].literal));
 }
-#line 2875 "src/parser.c"
+#line 2866 "src/parser.c"
     break;
 
   case 46: /* FuncDef: "def" IDENT '(' Params ')' ':' Query ';'  */
-#line 470 "src/parser.y"
+#line 461 "src/parser.y"
                                          {
   (yyval.blk) = gen_function(jv_string_value((yyvsp[-6].literal)), (yyvsp[-4].blk), (yyvsp[-1].blk));
   jv_free((yyvsp[-6].literal));
 }
-#line 2884 "src/parser.c"
+#line 2875 "src/parser.c"
     break;
 
   case 47: /* Params: Param  */
-#line 476 "src/parser.y"
+#line 467 "src/parser.y"
       {
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 2892 "src/parser.c"
+#line 2883 "src/parser.c"
     break;
 
   case 48: /* Params: Params ';' Param  */
-#line 479 "src/parser.y"
+#line 470 "src/parser.y"
                  {
   (yyval.blk) = BLOCK((yyvsp[-2].blk), (yyvsp[0].blk));
+}
+#line 2891 "src/parser.c"
+    break;
+
+  case 49: /* Param: BINDING  */
+#line 475 "src/parser.y"
+        {
+  (yyval.blk) = gen_param_regular(jv_string_value((yyvsp[0].literal)));
+  jv_free((yyvsp[0].literal));
 }
 #line 2900 "src/parser.c"
     break;
 
-  case 49: /* Param: BINDING  */
-#line 484 "src/parser.y"
-        {
-  (yyval.blk) = gen_param_regular(jv_string_value((yyvsp[0].literal)));
+  case 50: /* Param: IDENT  */
+#line 479 "src/parser.y"
+      {
+  (yyval.blk) = gen_param(jv_string_value((yyvsp[0].literal)));
   jv_free((yyvsp[0].literal));
 }
 #line 2909 "src/parser.c"
     break;
 
-  case 50: /* Param: IDENT  */
-#line 488 "src/parser.y"
-      {
-  (yyval.blk) = gen_param(jv_string_value((yyvsp[0].literal)));
-  jv_free((yyvsp[0].literal));
-}
-#line 2918 "src/parser.c"
-    break;
-
   case 51: /* StringStart: FORMAT QQSTRING_START  */
-#line 495 "src/parser.y"
+#line 486 "src/parser.y"
                       {
   (yyval.literal) = (yyvsp[-1].literal);
 }
-#line 2926 "src/parser.c"
+#line 2917 "src/parser.c"
     break;
 
   case 52: /* StringStart: QQSTRING_START  */
-#line 498 "src/parser.y"
+#line 489 "src/parser.y"
                {
   (yyval.literal) = jv_string("text");
 }
-#line 2934 "src/parser.c"
+#line 2925 "src/parser.c"
     break;
 
   case 53: /* String: StringStart QQString QQSTRING_END  */
-#line 504 "src/parser.y"
+#line 495 "src/parser.y"
                                   {
   (yyval.blk) = (yyvsp[-1].blk);
   jv_free((yyvsp[-2].literal));
 }
-#line 2943 "src/parser.c"
+#line 2934 "src/parser.c"
     break;
 
   case 54: /* QQString: %empty  */
-#line 511 "src/parser.y"
+#line 502 "src/parser.y"
        {
   (yyval.blk) = gen_const(jv_string(""));
 }
-#line 2951 "src/parser.c"
+#line 2942 "src/parser.c"
     break;
 
   case 55: /* QQString: QQString QQSTRING_TEXT  */
-#line 514 "src/parser.y"
+#line 505 "src/parser.y"
                        {
   (yyval.blk) = gen_binop((yyvsp[-1].blk), gen_const((yyvsp[0].literal)), '+');
 }
-#line 2959 "src/parser.c"
+#line 2950 "src/parser.c"
     break;
 
   case 56: /* QQString: QQString QQSTRING_INTERP_START Query QQSTRING_INTERP_END  */
-#line 517 "src/parser.y"
+#line 508 "src/parser.y"
                                                          {
   (yyval.blk) = gen_binop((yyvsp[-3].blk), gen_format((yyvsp[-1].blk), jv_copy((yyvsp[-4].literal))), '+');
 }
-#line 2967 "src/parser.c"
+#line 2958 "src/parser.c"
     break;
 
   case 57: /* ElseBody: "elif" Query "then" Query ElseBody  */
-#line 523 "src/parser.y"
+#line 514 "src/parser.y"
                                    {
   (yyval.blk) = gen_cond((yyvsp[-3].blk), (yyvsp[-1].blk), (yyvsp[0].blk));
 }
-#line 2975 "src/parser.c"
+#line 2966 "src/parser.c"
     break;
 
   case 58: /* ElseBody: "else" Query "end"  */
-#line 526 "src/parser.y"
+#line 517 "src/parser.y"
                    {
   (yyval.blk) = (yyvsp[-1].blk);
 }
-#line 2983 "src/parser.c"
+#line 2974 "src/parser.c"
     break;
 
   case 59: /* ElseBody: "end"  */
-#line 529 "src/parser.y"
+#line 520 "src/parser.y"
       {
   (yyval.blk) = gen_noop();
 }
-#line 2991 "src/parser.c"
+#line 2982 "src/parser.c"
     break;
 
   case 60: /* BracketStart: Term '['  */
-#line 535 "src/parser.y"
+#line 526 "src/parser.y"
          {
   (yyval.blk) = (yyvsp[-1].blk);
 }
-#line 2999 "src/parser.c"
+#line 2990 "src/parser.c"
     break;
 
   case 61: /* BracketStart: Term '.' '['  */
-#line 538 "src/parser.y"
+#line 529 "src/parser.y"
              {
   (yyval.blk) = (yyvsp[-2].blk);
 }
-#line 3007 "src/parser.c"
+#line 2998 "src/parser.c"
     break;
 
   case 62: /* Term: '.'  */
-#line 544 "src/parser.y"
+#line 535 "src/parser.y"
     {
   (yyval.blk) = gen_noop();
 }
-#line 3015 "src/parser.c"
+#line 3006 "src/parser.c"
     break;
 
   case 63: /* Term: ".."  */
-#line 547 "src/parser.y"
+#line 538 "src/parser.y"
     {
   (yyval.blk) = gen_call("recurse", gen_noop());
 }
-#line 3023 "src/parser.c"
+#line 3014 "src/parser.c"
     break;
 
   case 64: /* Term: "break" BINDING  */
-#line 550 "src/parser.y"
+#line 541 "src/parser.y"
               {
   jv v = jv_string_fmt("*label-%s", jv_string_value((yyvsp[0].literal)));     // impossible symbol
   (yyval.blk) = gen_location((yyloc), locations,
@@ -3032,247 +3023,247 @@ yyreduce:
   jv_free(v);
   jv_free((yyvsp[0].literal));
 }
-#line 3036 "src/parser.c"
+#line 3027 "src/parser.c"
     break;
 
   case 65: /* Term: "break" error  */
-#line 558 "src/parser.y"
+#line 549 "src/parser.y"
             {
   FAIL((yyloc), "break requires a label to break to");
   (yyval.blk) = gen_noop();
 }
-#line 3045 "src/parser.c"
+#line 3036 "src/parser.c"
     break;
 
   case 66: /* Term: Term FIELD '?'  */
-#line 562 "src/parser.y"
+#line 553 "src/parser.y"
                {
   (yyval.blk) = gen_index_opt((yyvsp[-2].blk), gen_const((yyvsp[-1].literal)));
 }
-#line 3053 "src/parser.c"
+#line 3044 "src/parser.c"
     break;
 
   case 67: /* Term: FIELD '?'  */
-#line 565 "src/parser.y"
+#line 556 "src/parser.y"
           {
   (yyval.blk) = gen_index_opt(gen_noop(), gen_const((yyvsp[-1].literal)));
 }
-#line 3061 "src/parser.c"
+#line 3052 "src/parser.c"
     break;
 
   case 68: /* Term: Term '.' String '?'  */
-#line 568 "src/parser.y"
+#line 559 "src/parser.y"
                     {
   (yyval.blk) = gen_index_opt((yyvsp[-3].blk), (yyvsp[-1].blk));
 }
-#line 3069 "src/parser.c"
+#line 3060 "src/parser.c"
     break;
 
   case 69: /* Term: '.' String '?'  */
-#line 571 "src/parser.y"
+#line 562 "src/parser.y"
                {
   (yyval.blk) = gen_index_opt(gen_noop(), (yyvsp[-1].blk));
 }
-#line 3077 "src/parser.c"
+#line 3068 "src/parser.c"
     break;
 
   case 70: /* Term: Term FIELD  */
-#line 574 "src/parser.y"
+#line 565 "src/parser.y"
                         {
   (yyval.blk) = gen_index((yyvsp[-1].blk), gen_const((yyvsp[0].literal)));
 }
-#line 3085 "src/parser.c"
+#line 3076 "src/parser.c"
     break;
 
   case 71: /* Term: FIELD  */
-#line 577 "src/parser.y"
+#line 568 "src/parser.y"
                    {
   (yyval.blk) = gen_index(gen_noop(), gen_const((yyvsp[0].literal)));
 }
-#line 3093 "src/parser.c"
+#line 3084 "src/parser.c"
     break;
 
   case 72: /* Term: Term '.' String  */
-#line 580 "src/parser.y"
+#line 571 "src/parser.y"
                              {
   (yyval.blk) = gen_index((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 3101 "src/parser.c"
+#line 3092 "src/parser.c"
     break;
 
   case 73: /* Term: '.' String  */
-#line 583 "src/parser.y"
+#line 574 "src/parser.y"
                         {
   (yyval.blk) = gen_index(gen_noop(), (yyvsp[0].blk));
 }
-#line 3109 "src/parser.c"
+#line 3100 "src/parser.c"
     break;
 
   case 74: /* Term: '.' error  */
-#line 586 "src/parser.y"
+#line 577 "src/parser.y"
           {
   FAIL((yyloc), "try .[\"field\"] instead of .field for unusually named fields");
   (yyval.blk) = gen_noop();
 }
-#line 3118 "src/parser.c"
+#line 3109 "src/parser.c"
     break;
 
   case 75: /* Term: '.' IDENT error  */
-#line 590 "src/parser.y"
+#line 581 "src/parser.y"
                 {
   jv_free((yyvsp[-1].literal));
   FAIL((yyloc), "try .[\"field\"] instead of .field for unusually named fields");
   (yyval.blk) = gen_noop();
 }
-#line 3128 "src/parser.c"
+#line 3119 "src/parser.c"
     break;
 
   case 76: /* Term: BracketStart Query ']' '?'  */
-#line 596 "src/parser.y"
+#line 587 "src/parser.y"
                            {
   (yyval.blk) = gen_index_opt((yyvsp[-3].blk), (yyvsp[-2].blk));
 }
-#line 3136 "src/parser.c"
+#line 3127 "src/parser.c"
     break;
 
   case 77: /* Term: BracketStart Query ']'  */
-#line 599 "src/parser.y"
+#line 590 "src/parser.y"
                                     {
   (yyval.blk) = gen_index((yyvsp[-2].blk), (yyvsp[-1].blk));
 }
-#line 3144 "src/parser.c"
+#line 3135 "src/parser.c"
     break;
 
   case 78: /* Term: BracketStart ']' '?'  */
-#line 602 "src/parser.y"
+#line 593 "src/parser.y"
                      {
   (yyval.blk) = block_join((yyvsp[-2].blk), gen_op_simple(EACH_OPT));
 }
-#line 3152 "src/parser.c"
+#line 3143 "src/parser.c"
     break;
 
   case 79: /* Term: BracketStart ']'  */
-#line 605 "src/parser.y"
+#line 596 "src/parser.y"
                               {
   (yyval.blk) = block_join((yyvsp[-1].blk), gen_op_simple(EACH));
 }
-#line 3160 "src/parser.c"
+#line 3151 "src/parser.c"
     break;
 
   case 80: /* Term: BracketStart Query ':' Query ']' '?'  */
-#line 608 "src/parser.y"
+#line 599 "src/parser.y"
                                      {
   (yyval.blk) = gen_slice_index((yyvsp[-5].blk), (yyvsp[-4].blk), (yyvsp[-2].blk), INDEX_OPT);
 }
-#line 3168 "src/parser.c"
+#line 3159 "src/parser.c"
     break;
 
   case 81: /* Term: BracketStart Query ':' ']' '?'  */
-#line 611 "src/parser.y"
+#line 602 "src/parser.y"
                                {
   (yyval.blk) = gen_slice_index((yyvsp[-4].blk), (yyvsp[-3].blk), gen_const(jv_null()), INDEX_OPT);
 }
-#line 3176 "src/parser.c"
+#line 3167 "src/parser.c"
     break;
 
   case 82: /* Term: BracketStart ':' Query ']' '?'  */
-#line 614 "src/parser.y"
+#line 605 "src/parser.y"
                                {
   (yyval.blk) = gen_slice_index((yyvsp[-4].blk), gen_const(jv_null()), (yyvsp[-2].blk), INDEX_OPT);
 }
-#line 3184 "src/parser.c"
+#line 3175 "src/parser.c"
     break;
 
   case 83: /* Term: BracketStart Query ':' Query ']'  */
-#line 617 "src/parser.y"
+#line 608 "src/parser.y"
                                               {
   (yyval.blk) = gen_slice_index((yyvsp[-4].blk), (yyvsp[-3].blk), (yyvsp[-1].blk), INDEX);
 }
-#line 3192 "src/parser.c"
+#line 3183 "src/parser.c"
     break;
 
   case 84: /* Term: BracketStart Query ':' ']'  */
-#line 620 "src/parser.y"
+#line 611 "src/parser.y"
                                         {
   (yyval.blk) = gen_slice_index((yyvsp[-3].blk), (yyvsp[-2].blk), gen_const(jv_null()), INDEX);
 }
-#line 3200 "src/parser.c"
+#line 3191 "src/parser.c"
     break;
 
   case 85: /* Term: BracketStart ':' Query ']'  */
-#line 623 "src/parser.y"
+#line 614 "src/parser.y"
                                         {
   (yyval.blk) = gen_slice_index((yyvsp[-3].blk), gen_const(jv_null()), (yyvsp[-1].blk), INDEX);
 }
-#line 3208 "src/parser.c"
+#line 3199 "src/parser.c"
     break;
 
   case 86: /* Term: Term '?'  */
-#line 626 "src/parser.y"
+#line 617 "src/parser.y"
          {
   (yyval.blk) = gen_try((yyvsp[-1].blk), gen_op_simple(BACKTRACK));
 }
-#line 3216 "src/parser.c"
+#line 3207 "src/parser.c"
     break;
 
   case 87: /* Term: LITERAL  */
-#line 629 "src/parser.y"
+#line 620 "src/parser.y"
         {
   (yyval.blk) = gen_const((yyvsp[0].literal));
 }
-#line 3224 "src/parser.c"
+#line 3215 "src/parser.c"
     break;
 
   case 88: /* Term: String  */
-#line 632 "src/parser.y"
+#line 623 "src/parser.y"
        {
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 3232 "src/parser.c"
+#line 3223 "src/parser.c"
     break;
 
   case 89: /* Term: FORMAT  */
-#line 635 "src/parser.y"
+#line 626 "src/parser.y"
        {
   (yyval.blk) = gen_format(gen_noop(), (yyvsp[0].literal));
 }
-#line 3240 "src/parser.c"
+#line 3231 "src/parser.c"
     break;
 
   case 90: /* Term: '-' Term  */
-#line 638 "src/parser.y"
+#line 629 "src/parser.y"
          {
   (yyval.blk) = BLOCK((yyvsp[0].blk), gen_call("_negate", gen_noop()));
 }
-#line 3248 "src/parser.c"
+#line 3239 "src/parser.c"
     break;
 
   case 91: /* Term: '(' Query ')'  */
-#line 641 "src/parser.y"
+#line 632 "src/parser.y"
               {
   (yyval.blk) = (yyvsp[-1].blk);
 }
-#line 3256 "src/parser.c"
+#line 3247 "src/parser.c"
     break;
 
   case 92: /* Term: '[' Query ']'  */
-#line 644 "src/parser.y"
+#line 635 "src/parser.y"
               {
   (yyval.blk) = gen_collect((yyvsp[-1].blk));
 }
-#line 3264 "src/parser.c"
+#line 3255 "src/parser.c"
     break;
 
   case 93: /* Term: '[' ']'  */
-#line 647 "src/parser.y"
+#line 638 "src/parser.y"
         {
   (yyval.blk) = gen_const(jv_array());
 }
-#line 3272 "src/parser.c"
+#line 3263 "src/parser.c"
     break;
 
   case 94: /* Term: '{' DictPairs '}'  */
-#line 650 "src/parser.y"
+#line 641 "src/parser.y"
                   {
   block o = gen_const_object((yyvsp[-1].blk));
   if (o.first != NULL)
@@ -3280,103 +3271,103 @@ yyreduce:
   else
     (yyval.blk) = BLOCK(gen_subexp(gen_const(jv_object())), (yyvsp[-1].blk), gen_op_simple(POP));
 }
-#line 3284 "src/parser.c"
+#line 3275 "src/parser.c"
     break;
 
   case 95: /* Term: "reduce" Expr "as" Patterns '(' Query ';' Query ')'  */
-#line 657 "src/parser.y"
+#line 648 "src/parser.y"
                                                     {
   (yyval.blk) = gen_reduce((yyvsp[-7].blk), (yyvsp[-5].blk), (yyvsp[-3].blk), (yyvsp[-1].blk));
 }
-#line 3292 "src/parser.c"
+#line 3283 "src/parser.c"
     break;
 
   case 96: /* Term: "foreach" Expr "as" Patterns '(' Query ';' Query ';' Query ')'  */
-#line 660 "src/parser.y"
+#line 651 "src/parser.y"
                                                                {
   (yyval.blk) = gen_foreach((yyvsp[-9].blk), (yyvsp[-7].blk), (yyvsp[-5].blk), (yyvsp[-3].blk), (yyvsp[-1].blk));
 }
-#line 3300 "src/parser.c"
+#line 3291 "src/parser.c"
     break;
 
   case 97: /* Term: "foreach" Expr "as" Patterns '(' Query ';' Query ')'  */
-#line 663 "src/parser.y"
+#line 654 "src/parser.y"
                                                      {
   (yyval.blk) = gen_foreach((yyvsp[-7].blk), (yyvsp[-5].blk), (yyvsp[-3].blk), (yyvsp[-1].blk), gen_noop());
 }
-#line 3308 "src/parser.c"
+#line 3299 "src/parser.c"
     break;
 
   case 98: /* Term: "if" Query "then" Query ElseBody  */
-#line 666 "src/parser.y"
+#line 657 "src/parser.y"
                                  {
   (yyval.blk) = gen_cond((yyvsp[-3].blk), (yyvsp[-1].blk), (yyvsp[0].blk));
 }
-#line 3316 "src/parser.c"
+#line 3307 "src/parser.c"
     break;
 
   case 99: /* Term: "if" Query "then" error  */
-#line 669 "src/parser.y"
+#line 660 "src/parser.y"
                         {
   FAIL((yyloc), "Possibly unterminated 'if' statement");
   (yyval.blk) = (yyvsp[-2].blk);
 }
-#line 3325 "src/parser.c"
+#line 3316 "src/parser.c"
     break;
 
   case 100: /* Term: "try" Expr "catch" Expr  */
-#line 673 "src/parser.y"
+#line 664 "src/parser.y"
                         {
   (yyval.blk) = gen_try((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 3333 "src/parser.c"
+#line 3324 "src/parser.c"
     break;
 
   case 101: /* Term: "try" Expr "catch" error  */
-#line 676 "src/parser.y"
+#line 667 "src/parser.y"
                          {
   FAIL((yyloc), "Possibly unterminated 'try' statement");
   (yyval.blk) = (yyvsp[-2].blk);
 }
-#line 3342 "src/parser.c"
+#line 3333 "src/parser.c"
     break;
 
   case 102: /* Term: "try" Expr  */
-#line 680 "src/parser.y"
+#line 671 "src/parser.y"
            {
   (yyval.blk) = gen_try((yyvsp[0].blk), gen_op_simple(BACKTRACK));
+}
+#line 3341 "src/parser.c"
+    break;
+
+  case 103: /* Term: '$' '$' '$' BINDING  */
+#line 689 "src/parser.y"
+                    {
+  (yyval.blk) = gen_location((yyloc), locations, gen_op_unbound(LOADVN, jv_string_value((yyvsp[0].literal))));
+  jv_free((yyvsp[0].literal));
 }
 #line 3350 "src/parser.c"
     break;
 
-  case 103: /* Term: '$' '$' '$' BINDING  */
-#line 698 "src/parser.y"
-                    {
-  (yyval.blk) = gen_location((yyloc), locations, gen_op_unbound(LOADVN, jv_string_value((yyvsp[0].literal))));
+  case 104: /* Term: BINDING  */
+#line 693 "src/parser.y"
+        {
+  (yyval.blk) = gen_location((yyloc), locations, gen_op_unbound(LOADV, jv_string_value((yyvsp[0].literal))));
   jv_free((yyvsp[0].literal));
 }
 #line 3359 "src/parser.c"
     break;
 
-  case 104: /* Term: BINDING  */
-#line 702 "src/parser.y"
-        {
-  (yyval.blk) = gen_location((yyloc), locations, gen_op_unbound(LOADV, jv_string_value((yyvsp[0].literal))));
-  jv_free((yyvsp[0].literal));
-}
-#line 3368 "src/parser.c"
-    break;
-
   case 105: /* Term: "$__loc__"  */
-#line 706 "src/parser.y"
+#line 697 "src/parser.y"
            {
   (yyval.blk) = gen_loc_object(&(yyloc), locations);
 }
-#line 3376 "src/parser.c"
+#line 3367 "src/parser.c"
     break;
 
   case 106: /* Term: IDENT  */
-#line 709 "src/parser.y"
+#line 700 "src/parser.y"
       {
   const char *s = jv_string_value((yyvsp[0].literal));
   if (strcmp(s, "false") == 0)
@@ -3389,198 +3380,198 @@ yyreduce:
     (yyval.blk) = gen_location((yyloc), locations, gen_call(s, gen_noop()));
   jv_free((yyvsp[0].literal));
 }
-#line 3393 "src/parser.c"
+#line 3384 "src/parser.c"
     break;
 
   case 107: /* Term: IDENT '(' Args ')'  */
-#line 721 "src/parser.y"
+#line 712 "src/parser.y"
                    {
   (yyval.blk) = gen_call(jv_string_value((yyvsp[-3].literal)), (yyvsp[-1].blk));
   (yyval.blk) = gen_location((yylsp[-3]), locations, (yyval.blk));
   jv_free((yyvsp[-3].literal));
 }
-#line 3403 "src/parser.c"
+#line 3394 "src/parser.c"
     break;
 
   case 108: /* Term: '(' error ')'  */
-#line 726 "src/parser.y"
+#line 717 "src/parser.y"
               { (yyval.blk) = gen_noop(); }
-#line 3409 "src/parser.c"
+#line 3400 "src/parser.c"
     break;
 
   case 109: /* Term: '[' error ']'  */
-#line 727 "src/parser.y"
+#line 718 "src/parser.y"
               { (yyval.blk) = gen_noop(); }
-#line 3415 "src/parser.c"
+#line 3406 "src/parser.c"
     break;
 
   case 110: /* Term: BracketStart error ']'  */
-#line 728 "src/parser.y"
+#line 719 "src/parser.y"
                        { (yyval.blk) = (yyvsp[-2].blk); }
-#line 3421 "src/parser.c"
+#line 3412 "src/parser.c"
     break;
 
   case 111: /* Term: '{' error '}'  */
-#line 729 "src/parser.y"
+#line 720 "src/parser.y"
               { (yyval.blk) = gen_noop(); }
-#line 3427 "src/parser.c"
+#line 3418 "src/parser.c"
     break;
 
   case 112: /* Args: Arg  */
-#line 732 "src/parser.y"
+#line 723 "src/parser.y"
     {
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 3435 "src/parser.c"
+#line 3426 "src/parser.c"
     break;
 
   case 113: /* Args: Args ';' Arg  */
-#line 735 "src/parser.y"
+#line 726 "src/parser.y"
              {
   (yyval.blk) = BLOCK((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 3443 "src/parser.c"
+#line 3434 "src/parser.c"
     break;
 
   case 114: /* Arg: Query  */
-#line 740 "src/parser.y"
+#line 731 "src/parser.y"
       {
   (yyval.blk) = gen_lambda((yyvsp[0].blk));
 }
-#line 3451 "src/parser.c"
+#line 3442 "src/parser.c"
     break;
 
   case 115: /* RepPatterns: RepPatterns '?' "//" Pattern  */
-#line 745 "src/parser.y"
+#line 736 "src/parser.y"
                              {
   (yyval.blk) = BLOCK((yyvsp[-3].blk), gen_destructure_alt((yyvsp[0].blk)));
 }
-#line 3459 "src/parser.c"
+#line 3450 "src/parser.c"
     break;
 
   case 116: /* RepPatterns: Pattern  */
-#line 748 "src/parser.y"
+#line 739 "src/parser.y"
         {
   (yyval.blk) = gen_destructure_alt((yyvsp[0].blk));
 }
-#line 3467 "src/parser.c"
+#line 3458 "src/parser.c"
     break;
 
   case 117: /* Patterns: RepPatterns '?' "//" Pattern  */
-#line 753 "src/parser.y"
+#line 744 "src/parser.y"
                              {
   (yyval.blk) = BLOCK((yyvsp[-3].blk), (yyvsp[0].blk));
 }
-#line 3475 "src/parser.c"
+#line 3466 "src/parser.c"
     break;
 
   case 118: /* Patterns: Pattern  */
-#line 756 "src/parser.y"
+#line 747 "src/parser.y"
         {
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 3483 "src/parser.c"
+#line 3474 "src/parser.c"
     break;
 
   case 119: /* Pattern: BINDING  */
-#line 761 "src/parser.y"
+#line 752 "src/parser.y"
         {
   (yyval.blk) = gen_op_unbound(STOREV, jv_string_value((yyvsp[0].literal)));
   jv_free((yyvsp[0].literal));
 }
-#line 3492 "src/parser.c"
+#line 3483 "src/parser.c"
     break;
 
   case 120: /* Pattern: '[' ArrayPats ']'  */
-#line 765 "src/parser.y"
+#line 756 "src/parser.y"
                   {
   (yyval.blk) = BLOCK((yyvsp[-1].blk), gen_op_simple(POP));
 }
-#line 3500 "src/parser.c"
+#line 3491 "src/parser.c"
     break;
 
   case 121: /* Pattern: '{' ObjPats '}'  */
-#line 768 "src/parser.y"
+#line 759 "src/parser.y"
                 {
   (yyval.blk) = BLOCK((yyvsp[-1].blk), gen_op_simple(POP));
 }
-#line 3508 "src/parser.c"
+#line 3499 "src/parser.c"
     break;
 
   case 122: /* ArrayPats: Pattern  */
-#line 773 "src/parser.y"
+#line 764 "src/parser.y"
         {
   (yyval.blk) = gen_array_matcher(gen_noop(), (yyvsp[0].blk));
 }
-#line 3516 "src/parser.c"
+#line 3507 "src/parser.c"
     break;
 
   case 123: /* ArrayPats: ArrayPats ',' Pattern  */
-#line 776 "src/parser.y"
+#line 767 "src/parser.y"
                       {
   (yyval.blk) = gen_array_matcher((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 3524 "src/parser.c"
+#line 3515 "src/parser.c"
     break;
 
   case 124: /* ObjPats: ObjPat  */
-#line 781 "src/parser.y"
+#line 772 "src/parser.y"
        {
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 3532 "src/parser.c"
+#line 3523 "src/parser.c"
     break;
 
   case 125: /* ObjPats: ObjPats ',' ObjPat  */
-#line 784 "src/parser.y"
+#line 775 "src/parser.y"
                    {
   (yyval.blk) = BLOCK((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 3540 "src/parser.c"
+#line 3531 "src/parser.c"
     break;
 
   case 126: /* ObjPat: BINDING  */
-#line 789 "src/parser.y"
+#line 780 "src/parser.y"
         {
   (yyval.blk) = gen_object_matcher(gen_const((yyvsp[0].literal)), gen_op_unbound(STOREV, jv_string_value((yyvsp[0].literal))));
 }
-#line 3548 "src/parser.c"
+#line 3539 "src/parser.c"
     break;
 
   case 127: /* ObjPat: BINDING ':' Pattern  */
-#line 792 "src/parser.y"
+#line 783 "src/parser.y"
                     {
   (yyval.blk) = gen_object_matcher(gen_const((yyvsp[-2].literal)), BLOCK(gen_op_simple(DUP), gen_op_unbound(STOREV, jv_string_value((yyvsp[-2].literal))), (yyvsp[0].blk)));
 }
-#line 3556 "src/parser.c"
+#line 3547 "src/parser.c"
     break;
 
   case 128: /* ObjPat: IDENT ':' Pattern  */
-#line 795 "src/parser.y"
+#line 786 "src/parser.y"
                   {
   (yyval.blk) = gen_object_matcher(gen_const((yyvsp[-2].literal)), (yyvsp[0].blk));
 }
-#line 3564 "src/parser.c"
+#line 3555 "src/parser.c"
     break;
 
   case 129: /* ObjPat: Keyword ':' Pattern  */
-#line 798 "src/parser.y"
+#line 789 "src/parser.y"
                     {
   (yyval.blk) = gen_object_matcher(gen_const((yyvsp[-2].literal)), (yyvsp[0].blk));
 }
-#line 3572 "src/parser.c"
+#line 3563 "src/parser.c"
     break;
 
   case 130: /* ObjPat: String ':' Pattern  */
-#line 801 "src/parser.y"
+#line 792 "src/parser.y"
                    {
   (yyval.blk) = gen_object_matcher((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 3580 "src/parser.c"
+#line 3571 "src/parser.c"
     break;
 
   case 131: /* ObjPat: '(' Query ')' ':' Pattern  */
-#line 804 "src/parser.y"
+#line 795 "src/parser.y"
                           {
   jv msg = check_object_key((yyvsp[-3].blk));
   if (jv_is_valid(msg)) {
@@ -3589,267 +3580,267 @@ yyreduce:
   jv_free(msg);
   (yyval.blk) = gen_object_matcher((yyvsp[-3].blk), (yyvsp[0].blk));
 }
-#line 3593 "src/parser.c"
+#line 3584 "src/parser.c"
     break;
 
   case 132: /* ObjPat: error ':' Pattern  */
-#line 812 "src/parser.y"
+#line 803 "src/parser.y"
                   {
   FAIL((yyloc), "May need parentheses around object key expression");
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 3602 "src/parser.c"
+#line 3593 "src/parser.c"
     break;
 
   case 133: /* Keyword: "as"  */
-#line 818 "src/parser.y"
+#line 809 "src/parser.y"
      {
   (yyval.literal) = jv_string("as");
 }
-#line 3610 "src/parser.c"
+#line 3601 "src/parser.c"
     break;
 
   case 134: /* Keyword: "def"  */
-#line 821 "src/parser.y"
+#line 812 "src/parser.y"
       {
   (yyval.literal) = jv_string("def");
 }
-#line 3618 "src/parser.c"
+#line 3609 "src/parser.c"
     break;
 
   case 135: /* Keyword: "module"  */
-#line 824 "src/parser.y"
+#line 815 "src/parser.y"
          {
   (yyval.literal) = jv_string("module");
 }
-#line 3626 "src/parser.c"
+#line 3617 "src/parser.c"
     break;
 
   case 136: /* Keyword: "import"  */
-#line 827 "src/parser.y"
+#line 818 "src/parser.y"
          {
   (yyval.literal) = jv_string("import");
 }
-#line 3634 "src/parser.c"
+#line 3625 "src/parser.c"
     break;
 
   case 137: /* Keyword: "include"  */
-#line 830 "src/parser.y"
+#line 821 "src/parser.y"
           {
   (yyval.literal) = jv_string("include");
 }
-#line 3642 "src/parser.c"
+#line 3633 "src/parser.c"
     break;
 
   case 138: /* Keyword: "if"  */
-#line 833 "src/parser.y"
+#line 824 "src/parser.y"
      {
   (yyval.literal) = jv_string("if");
 }
-#line 3650 "src/parser.c"
+#line 3641 "src/parser.c"
     break;
 
   case 139: /* Keyword: "then"  */
-#line 836 "src/parser.y"
+#line 827 "src/parser.y"
        {
   (yyval.literal) = jv_string("then");
 }
-#line 3658 "src/parser.c"
+#line 3649 "src/parser.c"
     break;
 
   case 140: /* Keyword: "else"  */
-#line 839 "src/parser.y"
+#line 830 "src/parser.y"
        {
   (yyval.literal) = jv_string("else");
 }
-#line 3666 "src/parser.c"
+#line 3657 "src/parser.c"
     break;
 
   case 141: /* Keyword: "elif"  */
-#line 842 "src/parser.y"
+#line 833 "src/parser.y"
        {
   (yyval.literal) = jv_string("elif");
 }
-#line 3674 "src/parser.c"
+#line 3665 "src/parser.c"
     break;
 
   case 142: /* Keyword: "reduce"  */
-#line 845 "src/parser.y"
+#line 836 "src/parser.y"
          {
   (yyval.literal) = jv_string("reduce");
 }
-#line 3682 "src/parser.c"
+#line 3673 "src/parser.c"
     break;
 
   case 143: /* Keyword: "foreach"  */
-#line 848 "src/parser.y"
+#line 839 "src/parser.y"
           {
   (yyval.literal) = jv_string("foreach");
 }
-#line 3690 "src/parser.c"
+#line 3681 "src/parser.c"
     break;
 
   case 144: /* Keyword: "end"  */
-#line 851 "src/parser.y"
+#line 842 "src/parser.y"
       {
   (yyval.literal) = jv_string("end");
 }
-#line 3698 "src/parser.c"
+#line 3689 "src/parser.c"
     break;
 
   case 145: /* Keyword: "and"  */
-#line 854 "src/parser.y"
+#line 845 "src/parser.y"
       {
   (yyval.literal) = jv_string("and");
 }
-#line 3706 "src/parser.c"
+#line 3697 "src/parser.c"
     break;
 
   case 146: /* Keyword: "or"  */
-#line 857 "src/parser.y"
+#line 848 "src/parser.y"
      {
   (yyval.literal) = jv_string("or");
 }
-#line 3714 "src/parser.c"
+#line 3705 "src/parser.c"
     break;
 
   case 147: /* Keyword: "try"  */
-#line 860 "src/parser.y"
+#line 851 "src/parser.y"
       {
   (yyval.literal) = jv_string("try");
 }
-#line 3722 "src/parser.c"
+#line 3713 "src/parser.c"
     break;
 
   case 148: /* Keyword: "catch"  */
-#line 863 "src/parser.y"
+#line 854 "src/parser.y"
         {
   (yyval.literal) = jv_string("catch");
 }
-#line 3730 "src/parser.c"
+#line 3721 "src/parser.c"
     break;
 
   case 149: /* Keyword: "label"  */
-#line 866 "src/parser.y"
+#line 857 "src/parser.y"
         {
   (yyval.literal) = jv_string("label");
 }
-#line 3738 "src/parser.c"
+#line 3729 "src/parser.c"
     break;
 
   case 150: /* Keyword: "break"  */
-#line 869 "src/parser.y"
+#line 860 "src/parser.y"
         {
   (yyval.literal) = jv_string("break");
 }
-#line 3746 "src/parser.c"
+#line 3737 "src/parser.c"
     break;
 
   case 151: /* DictPairs: %empty  */
-#line 875 "src/parser.y"
+#line 866 "src/parser.y"
        {
   (yyval.blk) = gen_noop();
 }
-#line 3754 "src/parser.c"
+#line 3745 "src/parser.c"
     break;
 
   case 152: /* DictPairs: DictPair  */
-#line 878 "src/parser.y"
+#line 869 "src/parser.y"
          {
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 3762 "src/parser.c"
+#line 3753 "src/parser.c"
     break;
 
   case 153: /* DictPairs: DictPair ',' DictPairs  */
-#line 881 "src/parser.y"
+#line 872 "src/parser.y"
                        {
   (yyval.blk) = block_join((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 3770 "src/parser.c"
+#line 3761 "src/parser.c"
     break;
 
   case 154: /* DictPair: IDENT ':' DictExpr  */
-#line 886 "src/parser.y"
+#line 877 "src/parser.y"
                    {
   (yyval.blk) = gen_dictpair(gen_const((yyvsp[-2].literal)), (yyvsp[0].blk));
 }
-#line 3778 "src/parser.c"
+#line 3769 "src/parser.c"
     break;
 
   case 155: /* DictPair: Keyword ':' DictExpr  */
-#line 889 "src/parser.y"
+#line 880 "src/parser.y"
                      {
   (yyval.blk) = gen_dictpair(gen_const((yyvsp[-2].literal)), (yyvsp[0].blk));
 }
-#line 3786 "src/parser.c"
+#line 3777 "src/parser.c"
     break;
 
   case 156: /* DictPair: String ':' DictExpr  */
-#line 892 "src/parser.y"
+#line 883 "src/parser.y"
                     {
   (yyval.blk) = gen_dictpair((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 3794 "src/parser.c"
+#line 3785 "src/parser.c"
     break;
 
   case 157: /* DictPair: String  */
-#line 895 "src/parser.y"
+#line 886 "src/parser.y"
        {
   (yyval.blk) = gen_dictpair((yyvsp[0].blk), BLOCK(gen_op_simple(POP), gen_op_simple(DUP2),
                               gen_op_simple(DUP2), gen_op_simple(INDEX)));
 }
-#line 3803 "src/parser.c"
+#line 3794 "src/parser.c"
     break;
 
   case 158: /* DictPair: BINDING ':' DictExpr  */
-#line 899 "src/parser.y"
+#line 890 "src/parser.y"
                      {
   (yyval.blk) = gen_dictpair(gen_location((yyloc), locations, gen_op_unbound(LOADV, jv_string_value((yyvsp[-2].literal)))),
                     (yyvsp[0].blk));
   jv_free((yyvsp[-2].literal));
 }
-#line 3813 "src/parser.c"
+#line 3804 "src/parser.c"
     break;
 
   case 159: /* DictPair: BINDING  */
-#line 904 "src/parser.y"
+#line 895 "src/parser.y"
         {
   (yyval.blk) = gen_dictpair(gen_const((yyvsp[0].literal)),
                     gen_location((yyloc), locations, gen_op_unbound(LOADV, jv_string_value((yyvsp[0].literal)))));
 }
-#line 3822 "src/parser.c"
+#line 3813 "src/parser.c"
     break;
 
   case 160: /* DictPair: IDENT  */
-#line 908 "src/parser.y"
+#line 899 "src/parser.y"
       {
   (yyval.blk) = gen_dictpair(gen_const(jv_copy((yyvsp[0].literal))),
                     gen_index(gen_noop(), gen_const((yyvsp[0].literal))));
 }
-#line 3831 "src/parser.c"
+#line 3822 "src/parser.c"
     break;
 
   case 161: /* DictPair: "$__loc__"  */
-#line 912 "src/parser.y"
+#line 903 "src/parser.y"
            {
   (yyval.blk) = gen_dictpair(gen_const(jv_string("__loc__")),
                     gen_loc_object(&(yyloc), locations));
 }
-#line 3840 "src/parser.c"
+#line 3831 "src/parser.c"
     break;
 
   case 162: /* DictPair: Keyword  */
-#line 916 "src/parser.y"
+#line 907 "src/parser.y"
         {
   (yyval.blk) = gen_dictpair(gen_const(jv_copy((yyvsp[0].literal))),
                     gen_index(gen_noop(), gen_const((yyvsp[0].literal))));
 }
-#line 3849 "src/parser.c"
+#line 3840 "src/parser.c"
     break;
 
   case 163: /* DictPair: '(' Query ')' ':' DictExpr  */
-#line 920 "src/parser.y"
+#line 911 "src/parser.y"
                            {
   jv msg = check_object_key((yyvsp[-3].blk));
   if (jv_is_valid(msg)) {
@@ -3858,36 +3849,36 @@ yyreduce:
   jv_free(msg);
   (yyval.blk) = gen_dictpair((yyvsp[-3].blk), (yyvsp[0].blk));
 }
-#line 3862 "src/parser.c"
+#line 3853 "src/parser.c"
     break;
 
   case 164: /* DictPair: error ':' DictExpr  */
-#line 928 "src/parser.y"
+#line 919 "src/parser.y"
                    {
   FAIL((yylsp[-2]), "May need parentheses around object key expression");
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 3871 "src/parser.c"
+#line 3862 "src/parser.c"
     break;
 
   case 165: /* DictExpr: DictExpr '|' DictExpr  */
-#line 934 "src/parser.y"
+#line 925 "src/parser.y"
                       {
   (yyval.blk) = block_join((yyvsp[-2].blk), (yyvsp[0].blk));
 }
-#line 3879 "src/parser.c"
+#line 3870 "src/parser.c"
     break;
 
   case 166: /* DictExpr: Expr  */
-#line 937 "src/parser.y"
+#line 928 "src/parser.y"
      {
   (yyval.blk) = (yyvsp[0].blk);
 }
-#line 3887 "src/parser.c"
+#line 3878 "src/parser.c"
     break;
 
 
-#line 3891 "src/parser.c"
+#line 3882 "src/parser.c"
 
       default: break;
     }
@@ -4116,7 +4107,7 @@ yyreturnlab:
   return yyresult;
 }
 
-#line 940 "src/parser.y"
+#line 931 "src/parser.y"
 
 
 int jq_parse(struct locfile* locations, block* answer) {

@@ -1588,6 +1588,49 @@ null
 ["hello",true,false,[false],null]
 ["hello",true,"hello",[false],"hello"]
 
+# The right-hand side of //= is evaluated only if some path is null or false
+.[] //= error("x")
+[0,"",[],{}]
+[0,"",[],{}]
+
+.[] //= error("x")
+[]
+[]
+
+try (.[] //= error("x")) catch .
+[1,null]
+"x"
+
+.a //= empty
+{"a":1}
+{"a":1}
+
+[.a //= empty]
+{"a":null}
+[]
+
+.a //= range(3)
+{"a":1}
+{"a":1}
+
+.[] //= range(2)
+[null,1,false]
+[0,1,0]
+[1,1,1]
+
+(.a, .a.b) //= {"b":1}
+null
+{"a":{"b":1}}
+
+try (.a[1:] //= 1) catch .
+{"a":"abc"}
+"Cannot update string slices"
+
+# paths after the first missing value refer to the updated input
+(.[3], .[-2]) //= 8
+[1,2]
+[1,2,8,8]
+
 .[] | [.[0] and .[1], .[0] or .[1]]
 [[true,[]], [false,1], [42,null], [null,false]]
 [true,true]
