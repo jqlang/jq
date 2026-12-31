@@ -37,7 +37,7 @@ section[id] {
   padding: .7rem;
 }
 .offcanvas-md {
-  --bs-offcanvas-width: auto;
+  --bs-offcanvas-width: 20rem;
 }
 
 ul {
@@ -115,8 +115,6 @@ mark {
   }
 }
 
-/* Keep the section highlighted when ScrollSpy selects one of its topics. */
-#contents .nav-item:has(details .nav-link.active) > div > .nav-link {
-  color: var(--bs-nav-pills-link-active-color);
-  background-color: var(--bs-nav-pills-link-active-bg);
+#contents [aria-expanded=false] > .bi-chevron-up::before {
+  rotate: 180deg;
 }
