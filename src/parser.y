@@ -113,7 +113,7 @@ struct lexer_param;
 %precedence "catch"
 
 
-%type <blk> Query Expr Term
+%type <blk> Query Expr Term BracketStart
 %type <blk> DictPairs DictPair DictExpr
 %type <blk> ElseBody
 %type <blk> String QQString
@@ -531,6 +531,15 @@ ElseBody:
 }
 
 
+BracketStart:
+Term '[' {
+  $$ = $1;
+} |
+Term '.' '[' {
+  $$ = $1;
+}
+
+
 Term:
 '.' {
   $$ = gen_noop();
@@ -584,47 +593,35 @@ Term '.' String %prec NONOPT {
   $$ = gen_noop();
 } |
 /* FIXME: string literals */
-Term '[' Query ']' '?' {
-  $$ = gen_index_opt($1, $3);
+BracketStart Query ']' '?' {
+  $$ = gen_index_opt($1, $2);
 } |
-Term '[' Query ']' %prec NONOPT {
-  $$ = gen_index($1, $3);
+BracketStart Query ']' %prec NONOPT {
+  $$ = gen_index($1, $2);
 } |
-Term '.' '[' Query ']' '?' {
-  $$ = gen_index_opt($1, $4);
-} |
-Term '.' '[' Query ']' %prec NONOPT {
-  $$ = gen_index($1, $4);
-} |
-Term '[' ']' '?' {
+BracketStart ']' '?' {
   $$ = block_join($1, gen_op_simple(EACH_OPT));
 } |
-Term '[' ']' %prec NONOPT {
+BracketStart ']' %prec NONOPT {
   $$ = block_join($1, gen_op_simple(EACH));
 } |
-Term '.' '[' ']' '?' {
-  $$ = block_join($1, gen_op_simple(EACH_OPT));
+BracketStart Query ':' Query ']' '?' {
+  $$ = gen_slice_index($1, $2, $4, INDEX_OPT);
 } |
-Term '.' '[' ']' %prec NONOPT {
-  $$ = block_join($1, gen_op_simple(EACH));
+BracketStart Query ':' ']' '?' {
+  $$ = gen_slice_index($1, $2, gen_const(jv_null()), INDEX_OPT);
 } |
-Term '[' Query ':' Query ']' '?' {
-  $$ = gen_slice_index($1, $3, $5, INDEX_OPT);
+BracketStart ':' Query ']' '?' {
+  $$ = gen_slice_index($1, gen_const(jv_null()), $3, INDEX_OPT);
 } |
-Term '[' Query ':' ']' '?' {
-  $$ = gen_slice_index($1, $3, gen_const(jv_null()), INDEX_OPT);
+BracketStart Query ':' Query ']' %prec NONOPT {
+  $$ = gen_slice_index($1, $2, $4, INDEX);
 } |
-Term '[' ':' Query ']' '?' {
-  $$ = gen_slice_index($1, gen_const(jv_null()), $4, INDEX_OPT);
+BracketStart Query ':' ']' %prec NONOPT {
+  $$ = gen_slice_index($1, $2, gen_const(jv_null()), INDEX);
 } |
-Term '[' Query ':' Query ']' %prec NONOPT {
-  $$ = gen_slice_index($1, $3, $5, INDEX);
-} |
-Term '[' Query ':' ']' %prec NONOPT {
-  $$ = gen_slice_index($1, $3, gen_const(jv_null()), INDEX);
-} |
-Term '[' ':' Query ']' %prec NONOPT {
-  $$ = gen_slice_index($1, gen_const(jv_null()), $4, INDEX);
+BracketStart ':' Query ']' %prec NONOPT {
+  $$ = gen_slice_index($1, gen_const(jv_null()), $3, INDEX);
 } |
 Term '?' {
   $$ = gen_try($1, gen_op_simple(BACKTRACK));
@@ -728,7 +725,7 @@ IDENT '(' Args ')' {
 } |
 '(' error ')' { $$ = gen_noop(); } |
 '[' error ']' { $$ = gen_noop(); } |
-Term '[' error ']' { $$ = $1; } |
+BracketStart error ']' { $$ = $1; } |
 '{' error '}' { $$ = gen_noop(); }
 
 Args:
@@ -964,6 +961,8 @@ int jq_parse_library(struct locfile* locations, block* answer) {
   if (errs) return errs;
   if (block_has_main(*answer)) {
     locfile_locate(locations, UNKNOWN_LOCATION, "jq: error: library should only have function definitions, not a main expression");
+    block_free(*answer);
+    *answer = gen_noop();
     return 1;
   }
   assert(block_has_only_binders_and_imports(*answer, OP_IS_CALL_PSEUDO));

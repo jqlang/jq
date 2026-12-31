@@ -264,15 +264,9 @@ static int process_dependencies(jq_state *jq, jv jq_origin, jv lib_origin, block
     jv dep = jv_array_get(jv_copy(deps), i);
 
     const char *as_str = NULL;
-    int is_data = jv_get_kind(jv_object_get(jv_copy(dep), jv_string("is_data"))) == JV_KIND_TRUE;
-    int raw = 0;
-    jv v = jv_object_get(jv_copy(dep), jv_string("raw"));
-    if (jv_get_kind(v) == JV_KIND_TRUE)
-      raw = 1;
-    int optional = 0;
-    if (jv_get_kind(jv_object_get(jv_copy(dep), jv_string("optional"))) == JV_KIND_TRUE)
-      optional = 1;
-    jv_free(v);
+    int is_data = jv_equal(jv_object_get(jv_copy(dep), jv_string("is_data")), jv_true());
+    int raw = jv_equal(jv_object_get(jv_copy(dep), jv_string("raw")), jv_true());
+    int optional = jv_equal(jv_object_get(jv_copy(dep), jv_string("optional")), jv_true());
     jv relpath = validate_relpath(jv_object_get(jv_copy(dep), jv_string("relpath")));
     jv as = jv_object_get(jv_copy(dep), jv_string("as"));
     assert(!jv_is_valid(as) || jv_get_kind(as) == JV_KIND_STRING);
@@ -374,7 +368,7 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
     program = gen_const_global(jv_copy(data), as);
     state_idx = lib_state->ct++;
     lib_state->entries = jv_mem_reallocarray(lib_state->entries, lib_state->ct, sizeof(struct lib_entry));
-    lib_state->entries[state_idx].name = strdup(jv_string_value(lib_path));
+    lib_state->entries[state_idx].name = jv_mem_strdup(jv_string_value(lib_path));
     lib_state->entries[state_idx].def = program;
   } else {
     // import "foo" as bar;
@@ -388,11 +382,11 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
       // so it can borrow the path string.
       struct loading_lib loading = { jv_string_value(lib_path), lib_state->loading };
       lib_state->loading = &loading;
-      char *lib_origin = strdup(jv_string_value(lib_path));
+      char *lib_origin = jv_mem_strdup(jv_string_value(lib_path));
       nerrors += process_dependencies(jq, jq_get_jq_origin(jq),
                                       jv_string(dirname(lib_origin)),
                                       &program, lib_state);
-      free(lib_origin);
+      jv_mem_free(lib_origin);
       lib_state->loading = loading.next;
       program = block_bind_self(program, OP_IS_CALL_PSEUDO);
       // Register the library only once its dependencies have been processed,
@@ -401,7 +395,7 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
       // rather than loading and diagnosing the same library again.
       state_idx = lib_state->ct++;
       lib_state->entries = jv_mem_reallocarray(lib_state->entries, lib_state->ct, sizeof(struct lib_entry));
-      lib_state->entries[state_idx].name = strdup(jv_string_value(lib_path));
+      lib_state->entries[state_idx].name = jv_mem_strdup(jv_string_value(lib_path));
       lib_state->entries[state_idx].def = program;
     }
   }
@@ -468,7 +462,7 @@ int load_program(jq_state *jq, struct locfile* src, block *out_block) {
   nerrors = process_dependencies(jq, jq_get_jq_origin(jq), jq_get_prog_origin(jq), &program, &lib_state);
   block libs = gen_noop();
   for (uint64_t i = 0; i < lib_state.ct; ++i) {
-    free(lib_state.entries[i].name);
+    jv_mem_free(lib_state.entries[i].name);
     if (nerrors == 0 && !block_is_const(lib_state.entries[i].def))
       libs = block_join(libs, lib_state.entries[i].def);
     else

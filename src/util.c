@@ -579,7 +579,7 @@ static const unsigned char *find_string(const unsigned char *, int *, const char
 #define HOURSPERDAY     24
 
 #define HERE_D_T_FMT    "%a %b %e %H:%M:%S %Y"
-#define HERE_D_FMT      "%y/%m/%d"
+#define HERE_D_FMT      "%m/%d/%y"
 #define HERE_T_FMT_AMPM "%I:%M:%S %p"
 #define HERE_T_FMT      "%H:%M:%S"
 
@@ -676,7 +676,8 @@ fromzone(const unsigned char **bp, struct tm *tm, int mandatory)
 
     if (mandatory)
         *bp = rp;
-    if (!isalnum((unsigned char)*buf))
+    /* isalnum() does not know non-ASCII letters if the code page is UTF-8. */
+    if (!isalnum((unsigned char)*buf) && (unsigned char)*buf < 0x80)
         return 0;
 //    tz = tzalloc(buf);
 //    if (tz == NULL)
@@ -785,7 +786,7 @@ recurse:
         case 'x':	/* The date, using the locale's format. */
             /* fall through */
 
-        case 'D':	/* The date as "%y/%m/%d". */
+        case 'D':	/* The date as "%m/%d/%y". */
         {
             new_fmt = HERE_D_FMT;
             LEGAL_ALT(0);
@@ -973,6 +974,10 @@ recurse:
         case 'G':	/* The year corresponding to the ISO week
                  * number with century.
                  */
+            /* The first byte is skipped without being looked at, so
+             * there has to be one. */
+            if (*bp == '\0')
+                return NULL;
             do
                 bp++;
             while (isdigit(*bp));
@@ -1038,6 +1043,10 @@ recurse:
                     bp++;
 
             zname = bp;
+            /* The zone name below is matched with a lookahead, so there is
+             * nothing to match once the input has ended. */
+            if (*bp == '\0')
+                goto out;
             switch (*bp++) {
             case 'G':
                 if (*bp++ != 'M')

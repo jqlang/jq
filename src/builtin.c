@@ -1665,13 +1665,13 @@ static time_t my_mktime(struct tm *tm) {
 #else
   char *tz;
 
-  tz = (tz = getenv("TZ")) != NULL ? strdup(tz) : NULL;
+  tz = (tz = getenv("TZ")) != NULL ? jv_mem_strdup(tz) : NULL;
   if (tz != NULL)
     setenv("TZ", "", 1);
   time_t t = mktime(tm);
   if (tz != NULL) {
     setenv("TZ", tz, 1);
-    free(tz);
+    jv_mem_free(tz);
   }
   return t;
 #endif
@@ -2037,6 +2037,8 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
   }
   if (jv_get_kind(b) != JV_KIND_STRING)
     return ret_error2(a, b, jv_string("strftime/1 requires a string format"));
+  if (strlen(jv_string_value(b)) != (size_t)jv_string_length_bytes(jv_copy(b)))
+    return ret_error2(a, b, jv_string("strftime/1 cannot handle strings containing NUL"));
   struct tm tm;
   if (!jv2tm(a, &tm, 0))
     return ret_error(b, jv_string("strftime/1 requires parsed datetime inputs"));
@@ -2051,7 +2053,7 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
   /* Apple Libc (as of version 1669.40.2) contains a bug which causes it to
    * ignore the `tm.tm_gmtoff` in favor of the global timezone. To print the
    * proper timezone offset we temporarily switch the TZ to UTC. */
-  char *tz = (tz = getenv("TZ")) != NULL ? strdup(tz) : NULL;
+  char *tz = (tz = getenv("TZ")) != NULL ? jv_mem_strdup(tz) : NULL;
   setenv("TZ", "UTC", 1);
 #endif
 #if defined(__sun)
@@ -2069,7 +2071,7 @@ static jv f_strftime(jq_state *jq, jv a, jv b) {
 #if defined(__APPLE__) || defined(__sun)
   if (tz) {
     setenv("TZ", tz, 1);
-    free(tz);
+    jv_mem_free(tz);
   } else {
     unsetenv("TZ");
   }
@@ -2107,6 +2109,8 @@ static jv f_strflocaltime(jq_state *jq, jv a, jv b) {
   }
   if (jv_get_kind(b) != JV_KIND_STRING)
     return ret_error2(a, b, jv_string("strflocaltime/1 requires a string format"));
+  if (strlen(jv_string_value(b)) != (size_t)jv_string_length_bytes(jv_copy(b)))
+    return ret_error2(a, b, jv_string("strflocaltime/1 cannot handle strings containing NUL"));
   struct tm tm;
   if (!jv2tm(a, &tm, 1))
     return ret_error(b, jv_string("strflocaltime/1 requires parsed datetime inputs"));

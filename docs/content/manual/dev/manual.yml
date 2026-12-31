@@ -188,7 +188,7 @@ sections:
 
       * `--unbuffered`:
 
-        Flush the output after each JSON object is printed (useful if
+        Flush the output after printing each result (useful if
         you're piping a slow data source into jq and piping jq's
         output elsewhere).
 
@@ -229,6 +229,10 @@ sections:
         Read the filter from a file rather than from a command line,
         like awk's -f option. This changes the filter argument to be
         interpreted as a filename, instead of the source of a program.
+        Use `-f -` to read the filter from standard input. For example,
+        `printf '.name\n' | jq -f - package.json` reads data from
+        `package.json`. Since standard input supplies the filter,
+        you must name an input file other than `-` or use `-n`.
 
       * `-L directory` / `--library-path directory`:
 
@@ -622,13 +626,20 @@ sections:
       - title: "Parenthesis"
         body: |
 
-          Parenthesis work as a grouping operator just as in any typical
-          programming language.
+          Parentheses work as a grouping operator just as in any typical
+          programming language. Since `|` binds more loosely than `,`,
+          `.a | .b, .c` means `.a | (.b, .c)`; write `(.a | .b), .c` to
+          run `.c` on the original input instead. Grouping does not
+          collect outputs: `(.a, .b)` still produces two values, unlike
+          `[.a, .b]`.
 
         examples:
           - program: '(. + 2) * 5'
             input: '1'
             output: ['15']
+          - program: '(.a | .b), .c'
+            input: '{"a":{"b":1,"c":9},"c":2}'
+            output: ['1', '2']
 
   - title: Types and Values
     body: |
@@ -3239,10 +3250,18 @@ sections:
                   2 as $item | . + $item |
                   3 as $item | . + $item
 
+          To leave the accumulator unchanged for some items, make
+          `UPDATE` output `.` for them. The behavior when `UPDATE`
+          outputs `empty` is not guaranteed.
+
         examples:
           - program: 'reduce .[] as $item (0; . + $item)'
             input: '[1,2,3,4,5]'
             output: ['15']
+
+          - program: 'reduce .[] as $x ([]; if $x > .[-1] then . + [$x] else . end)'
+            input: '[1,3,2,5,4,6]'
+            output: ['[1,3,5,6]']
 
           - program: 'reduce .[] as [$i,$j] (0; . + $i * $j)'
             input: '[[1,2],[3,4],[5,6]]'
@@ -3746,6 +3765,13 @@ sections:
           executing the assignment. Any filter may be used on the
           left-hand side of an equals - whichever paths it selects from the
           input will be where the assignment is performed.
+
+          When assigning to multiple slices of the same array, changing
+          the length of one slice can shift the elements at the remaining
+          paths. For example, in `(.[0:2], .[5:7]) = []`, removing the
+          first two elements changes which elements are at indices 5 and 6.
+          To remove both slices from the original array, use
+          `del(.[0:2], .[5:7])`.
 
           This is a very powerful operation. Suppose we wanted to add a comment
           to blog posts, using the same "blog" input above. This time, we only

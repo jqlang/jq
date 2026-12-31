@@ -495,6 +495,16 @@ flatten(3,2,1)
 # Slices
 #
 
+# A dot is accepted before an index and before an iterator, so accept it before a
+# slice too (issue #3806).
+.a.[1:], .a.[:2], .a.[1:2], .a.[-1:], .a.[1:]?
+{"a":[1,2,3]}
+[2,3]
+[1,2]
+[2]
+[3]
+[2,3]
+
 [.[3:2], .[-5:4], .[:-2], .[-2:], .[3:3][1:], .[10:]]
 [0,1,2,3,4,5,6]
 [[], [2,3], [0,1,2,3,4], [5,6], [], []]
@@ -1019,21 +1029,21 @@ null
 [null, null, null, null, null, "foo"]
 
 # Destructuring DUP/POP issues
-.[] | . as {a:$a} ?// {a:$a} ?// {a:$a} | $a
+try (.[] | . as {a:$a} ?// {a:$a} ?// {a:$a} | $a) catch .
 [[3],[4],[5],6]
-# Runtime error: "jq: Cannot index array with string (\"c\")"
+"Cannot index array with string (\"a\")"
 
-.[] as {a:$a} ?// {a:$a} ?// {a:$a} | $a
+try (.[] as {a:$a} ?// {a:$a} ?// {a:$a} | $a) catch .
 [[3],[4],[5],6]
-# Runtime error: "jq: Cannot index array with string (\"c\")"
+"Cannot index array with string (\"a\")"
 
-[[3],[4],[5],6][] | . as {a:$a} ?// {a:$a} ?// {a:$a} | $a
+try ([[3],[4],[5],6][] | . as {a:$a} ?// {a:$a} ?// {a:$a} | $a) catch .
 null
-# Runtime error: "jq: Cannot index array with string (\"c\")"
+"Cannot index array with string (\"a\")"
 
-[[3],[4],[5],6] | .[] as {a:$a} ?// {a:$a} ?// {a:$a} | $a
+try ([[3],[4],[5],6] | .[] as {a:$a} ?// {a:$a} ?// {a:$a} | $a) catch .
 null
-# Runtime error: "jq: Cannot index array with string (\"c\")"
+"Cannot index array with string (\"a\")"
 
 .[] | . as {a:$a} ?// {a:$a} ?// $a | $a
 [[3],[4],[5],6]
@@ -1251,6 +1261,30 @@ path({meta: {key: "a"}} as {meta: {$key}} | .[$key])
 [path({key: "a"} as {$key} ?// [$key] | .[$key]), path(["a"] as {$key} ?// [$key] | .[$key])]
 {"a": 1}
 [["a"], ["a"]]
+
+path(foreach ({"k": "a"}) as {$k} (.; .[$k]; .))
+{"a": 1, "b": 2}
+["a"]
+
+[path(foreach ({"k": "a"}, {"k": "b"}) as {$k} (.; .))]
+{"a": 1, "b": 2}
+[[], []]
+
+[path(foreach ({"k": "a"}) as {$k} ?// [$k] (.; .[$k]; .)), path(foreach (["a"]) as {$k} ?// [$k] (.; .[$k]; .))]
+{"a": 1}
+[["a"], ["a"]]
+
+[del(foreach ({"k": "a"}) as {$k} (.; .[$k]; .)), (foreach ({"k": "a"}) as {$k} (.; .[$k]; .) |= . + 10)]
+{"a": 1, "b": 2}
+[{"b": 2}, {"a": 11, "b": 2}]
+
+[try path(foreach .a as {$k} (null; .; $k)) catch ., try del(foreach .a as {$k} (null; .; $k)) catch .]
+{"a": {"k": "x"}, "x": 42}
+["Invalid path expression with result \"x\"", "Invalid path expression with result \"x\""]
+
+path(foreach .a as $k (null; .; $k.k))
+{"a": {"k": "x"}, "x": 42}
+["a", "k"]
 
 try path(.a | map(select(.b == 0))) catch .
 {"a":[{"b":0}]}
@@ -2196,6 +2230,22 @@ try strptime("%Y-%m-%d\u0000x") catch .
 "2015-03-05"
 "strptime/1 cannot handle strings containing NUL"
 
+try strftime("%Y\u0000%m") catch .
+0
+"strftime/1 cannot handle strings containing NUL"
+
+try strftime("%Y\u0000%m") catch .
+[2015,2,5,23,51,47,4,63]
+"strftime/1 cannot handle strings containing NUL"
+
+try strflocaltime("%Y\u0000%m") catch .
+0
+"strflocaltime/1 cannot handle strings containing NUL"
+
+try strflocaltime("%Y\u0000%m") catch .
+[2015,2,5,23,51,47,4,63]
+"strflocaltime/1 cannot handle strings containing NUL"
+
 [-3,-2,-1,0,1 | gmtime | mktime]
 null
 [-3,-2,-1,0,1]
@@ -2846,9 +2896,10 @@ null
 "hi there!"
 "caught outside ho"
 
-.[]|(try . catch (if .=="ho" then "BROKEN"|error else empty end)) | if .=="ho" then error else "\(.) there!" end
+try (.[]|(try . catch (if .=="ho" then "BROKEN"|error else empty end)) | if .=="ho" then error else "\(.) there!" end) catch .
 ["hi","ho"]
 "hi there!"
+"ho"
 
 try (try error catch "inner catch \(.)") catch "outer catch \(.)"
 "foo"

@@ -16,6 +16,7 @@ static void run_jq_compile_args_tests(void);
 static void run_jq_recompile_tests(void);
 static void run_jq_exhaust_and_reuse_tests(void);
 static void run_jq_input_meta_tests(void);
+static void run_jq_error_cb_tests(void);
 #ifdef HAVE_PTHREAD
 static void run_jq_pthread_tests(void);
 #endif
@@ -57,6 +58,7 @@ int jq_testsuite(jv libdirs, int verbose, int argc, char* argv[]) {
   run_jq_recompile_tests();
   run_jq_exhaust_and_reuse_tests();
   run_jq_input_meta_tests();
+  run_jq_error_cb_tests();
 #ifdef HAVE_PTHREAD
   run_jq_pthread_tests();
 #endif
@@ -238,6 +240,11 @@ static void run_jq_tests(jv lib_dirs, int verbose, FILE *testdata, int skip, int
         jv_dump(extra, 0);
         printf(" for test at line number %u, %s\n", lineno, prog);
         invalid++;
+        pass = 0;
+      } else if (jv_invalid_has_msg(jv_copy(extra))) {
+        printf("*** Unexpected runtime error: ");
+        jv_dump(jv_invalid_get_msg(extra), 0);
+        printf(" for test: %s\n", prog);
         pass = 0;
       } else {
         jv_free(extra);
@@ -518,6 +525,16 @@ static void run_jq_exhaust_and_reuse_tests(void) {
 }
 
 
+static void run_jq_error_cb_tests(void) {
+  printf("Test jq default error callback\n");
+  fflush(stdout);
+  jq_state *jq = jq_init();
+  assert(jq);
+  jq_report_error(jq, jv_invalid_with_msg(jv_null()));
+  jq_teardown(&jq);
+}
+
+
 /// pthread regression test
 #ifdef HAVE_PTHREAD
 #define NUMBER_OF_THREADS 3
@@ -788,6 +805,14 @@ static void jv_test(void) {
 
     //jv_dump(jv_copy(o2), 0); printf("\n");
     jv_free(o2);
+  }
+
+  {
+    jv msg = jv_string("boom");
+    jv x = jv_dump_string(jv_invalid_with_msg(jv_copy(msg)), JV_PRINT_INVALID);
+    assert(jv_equal(x, jv_string("<invalid:\"boom\">")));
+    assert(jv_get_refcnt(msg) == 1);
+    jv_free(msg);
   }
 }
 
