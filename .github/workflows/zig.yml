@@ -1,0 +1,262 @@
+name: Zig cross build
+
+# Builds jq statically against musl using only zig as the compiler, then runs the test suite
+# for each target under QEMU. zig bundles clang, lld and musl, so there is no cross toolchain
+# to install.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: The architecture of the GitHub hosted runner to build on
+        type: choice
+        options:
+          - arm64
+          - amd64
+        default: arm64
+  # Changes to this file are tested in pull requests and on master, using the arm64 runner
+  push:
+    branches:
+      - master
+    paths:
+      - '.github/workflows/zig.yml'
+  pull_request:
+    paths:
+      - '.github/workflows/zig.yml'
+
+run-name: Zig cross build on ${{ inputs.runner || 'arm64' }}
+
+permissions: {}
+
+# A push to a pull request cancels the older run of that pull request. Every other run is in
+# a group of its own, so it is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # The zig to build with, and the shasum of its x86_64-linux or aarch64-linux archive from
+  # https://ziglang.org/download/index.json, whichever runs on the selected runner
+  zig_version: "0.17.1"
+  zig_sha256: ${{ inputs.runner == 'amd64' && '3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a' || 'a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795' }}
+
+jobs:
+  # Downloads the zig archive once for all the build jobs, only when it is not already cached
+  prepare:
+    name: prepare
+    runs-on: ${{ inputs.runner == 'amd64' && 'ubuntu-26.04' || 'ubuntu-26.04-arm' }}
+    timeout-minutes: 10
+    steps:
+      # On a miss the archive downloaded below is saved to the cache when the job ends
+      - name: Check the cache for the zig archive
+        id: zig-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: zig.tar.xz
+          key: zig-${{ env.zig_sha256 }}
+          lookup-only: true
+
+      - name: Download zig
+        if: steps.zig-cache.outputs.cache-hit != 'true'
+        run: |
+          wget -q --timeout=30 -O zig.tar.xz "https://ziglang.org/download/${zig_version}/zig-$(uname -m)-linux-${zig_version}.tar.xz"
+          echo "${zig_sha256}  zig.tar.xz" | sha256sum --check
+
+  build:
+    name: jq ${{ matrix.target }}
+    needs: prepare
+    runs-on: ${{ inputs.runner == 'amd64' && 'ubuntu-26.04' || 'ubuntu-26.04-arm' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The linux musl targets zig provides
+        # https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/zig/target.zig
+        target:
+          - aarch64-linux-musl
+          - aarch64_be-linux-musl
+          - arm-linux-musleabi
+          - arm-linux-musleabihf
+          - armeb-linux-musleabi
+          - armeb-linux-musleabihf
+          - thumb-linux-musleabi
+          - thumb-linux-musleabihf
+          - thumbeb-linux-musleabi
+          - thumbeb-linux-musleabihf
+          - hexagon-linux-musl
+          - loongarch64-linux-musl
+          - loongarch64-linux-muslf32
+          - loongarch64-linux-muslsf
+          # - m68k-linux-musl # zig's LLVM is built without the m68k backend
+          - mips-linux-musleabi
+          - mips-linux-musleabihf
+          - mipsel-linux-musleabi
+          - mipsel-linux-musleabihf
+          - mips64-linux-muslabi64
+          - mips64-linux-muslabin32
+          - mips64el-linux-muslabi64
+          - mips64el-linux-muslabin32
+          - powerpc-linux-musleabi
+          - powerpc-linux-musleabihf
+          - powerpc64-linux-musl
+          - powerpc64le-linux-musl
+          - riscv32-linux-musl
+          - riscv64-linux-musl
+          - s390x-linux-musl
+          - x86-linux-musl
+          - x86_64-linux-musl
+          - x86_64-linux-muslx32
+        include:
+          # Clang makes enums as small as possible for hexagon only. That breaks oniguruma,
+          # which stores flags that need 18 bits in an enum (check_node_in_look_behind).
+          - target: hexagon-linux-musl
+            cflags: -fno-short-enums
+    env:
+      target: ${{ matrix.target }}
+      target_cflags: ${{ matrix.cflags }}
+      CC: zig cc -target ${{ matrix.target }}
+      AR: zig ar
+      RANLIB: zig ranlib
+      LDFLAGS: -s
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Restore the zig archive from the cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: zig.tar.xz
+          key: zig-${{ env.zig_sha256 }}
+          fail-on-cache-miss: true
+
+      # The archive is checked again, so that a cache that was tampered with is not used
+      - name: Install zig
+        run: |
+          echo "${zig_sha256}  zig.tar.xz" | sha256sum --check
+          mkdir "${RUNNER_TEMP}/zig"
+          tar -xf zig.tar.xz -C "${RUNNER_TEMP}/zig" --strip-components=1
+          echo "${RUNNER_TEMP}/zig" >> "${GITHUB_PATH}"
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool make qemu-user
+
+      # ac_cv_host is what configure would get from config.sub. Setting it skips that lookup,
+      # because the config.sub in vendor/oniguruma does not know loongarch64 or thumbeb.
+      # The row for the results table is replaced by the Test step.
+      - name: Build
+        run: |
+          mkdir results
+          echo "| ${target} | FAILED | - | it did not build |" > results/row.md
+
+          autoreconf -i
+          ./configure \
+            --host="${target}" \
+            --disable-docs \
+            --with-oniguruma=builtin \
+            --disable-shared \
+            --enable-static \
+            --enable-all-static \
+            CFLAGS="-O2 -pthread -fstack-protector-all ${target_cflags}" \
+            ac_cv_host="${target/-linux-/-unknown-linux-}" || { cat config.log; exit 1; }
+          make -j"$(nproc)"
+          file jq | tee -a "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload jq
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jq-${{ matrix.target }}
+          path: jq
+          if-no-files-found: error
+
+      # Runs the tests of oniguruma and jq as make check does, but under QEMU. The oniguruma
+      # tests are binaries, which automake can run with QEMU. The jq tests are scripts that run
+      # jq, so it is replaced with a script that runs the real one with QEMU.
+      - name: Test
+        run: |
+          if [[ "${target}" == *x32 ]]; then
+            echo "| ${target} | not tested | - | neither QEMU nor the runner kernel can run x32 binaries |" | tee results/row.md
+            exit 0
+          fi
+
+          # QEMU names some architectures differently to zig
+          arch="${target%%-*}"
+          case "${target}" in
+            mips64*n32) arch="mipsn32${arch#mips64}" ;;
+            powerpc*) arch="ppc${arch#powerpc}" ;;
+            thumb*) arch="arm${arch#thumb}" ;;
+            x86-*) arch="i386" ;;
+          esac
+
+          mv jq jq.bin
+          printf '#!/bin/sh\nexec qemu-%s "%s/jq.bin" "$@"\n' "${arch}" "${PWD}" > jq
+          chmod +x jq
+
+          expected="jq-$(scripts/version)"
+          reported="$(timeout 60 ./jq --version 2>&1)" || reported+=" (exit code $?)"
+
+          status=0
+          make -j"$(nproc)" -C vendor/oniguruma check VERBOSE=yes LOG_COMPILER="qemu-${arch}" || status="$?"
+          make -j"$(nproc)" check-am VERBOSE=yes || status="$?"
+          git diff --exit-code || status="$?"
+
+          total="$(find tests vendor/oniguruma/test -name '*.trs' | wc -l)"
+          failures="$(grep -LFx ':test-result: PASS' tests/*.trs vendor/oniguruma/test/*.trs | sed 's|.*/||; s|\.trs$||' | paste -sd ' ')" || true
+          failed="$(wc -w <<< "${failures}")"
+
+          if [[ "${reported}" != "${expected}" ]]; then
+            result="FAILED" why="jq --version printed ${reported@Q}, expected ${expected}"
+          elif [[ "${failed}" != 0 ]]; then
+            result="FAILED" why="failed: ${failures}"
+          elif [[ "${status}" != 0 || "${total}" == 0 ]]; then
+            result="FAILED" why="make check did not finish cleanly, see the job log"
+          else
+            result="passed" why="reports ${reported} and every test passed"
+          fi
+
+          echo "| ${target} | ${result} | $((total - failed))/${total} | ${why//$'\n'/ } |" | tee results/row.md
+          cp tests/*.log vendor/oniguruma/test/*.log results/ || true
+          [[ "${result}" == "passed" ]]
+
+      - name: Upload the test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ matrix.target }}
+          path: results
+          if-no-files-found: error
+          retention-days: 7
+
+  # Collects the result of every target into one table
+  results:
+    name: results
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the test results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: test-results-*
+          path: results
+
+      - name: Show the results in the job summary
+        run: |
+          rows="$(cat results/*/row.md)"
+          count() { grep -c "| $1 |" <<< "${rows}" || true; }
+          {
+            echo "## jq test results: $(count passed) passed, $(count FAILED) failed, $(count 'not tested') not tested"
+            echo
+            echo "Each binary is run under QEMU. It passes when it reports the version it was built from and the tests of jq and oniguruma pass."
+            echo
+            echo "| Target | Result | Tests passed | Why |"
+            echo "| --- | --- | --- | --- |"
+            echo "${rows}"
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
