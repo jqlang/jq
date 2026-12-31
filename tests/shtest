@@ -110,6 +110,11 @@ if $mingw; then
   $VALGRIND $Q $JQ -ne '"2015 \u05e9" | strptime("%Y %Z") | .[0] == 2015'
 fi
 
+## Test that %D in strptime is %m/%d/%y on Windows
+if $mingw; then
+  $VALGRIND $Q $JQ -ne '"02/03/20" | strptime("%D") == [2020,1,3,0,0,0,1,33]'
+fi
+
 ## Test that a file without a trailing newline is not fused with the next one (#3758)
 printf '1' > $d/noeol1.json
 printf '2' > $d/noeol2.json
