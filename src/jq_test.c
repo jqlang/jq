@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include <stdlib.h>
 #ifdef HAVE_PTHREAD
 #include <pthread.h>
@@ -14,6 +15,7 @@ static void run_jq_start_state_tests(void);
 static void run_jq_compile_args_tests(void);
 static void run_jq_recompile_tests(void);
 static void run_jq_exhaust_and_reuse_tests(void);
+static void run_jq_error_cb_tests(void);
 #ifdef HAVE_PTHREAD
 static void run_jq_pthread_tests(void);
 #endif
@@ -54,6 +56,7 @@ int jq_testsuite(jv libdirs, int verbose, int argc, char* argv[]) {
   run_jq_compile_args_tests();
   run_jq_recompile_tests();
   run_jq_exhaust_and_reuse_tests();
+  run_jq_error_cb_tests();
 #ifdef HAVE_PTHREAD
   run_jq_pthread_tests();
 #endif
@@ -235,6 +238,11 @@ static void run_jq_tests(jv lib_dirs, int verbose, FILE *testdata, int skip, int
         jv_dump(extra, 0);
         printf(" for test at line number %u, %s\n", lineno, prog);
         invalid++;
+        pass = 0;
+      } else if (jv_invalid_has_msg(jv_copy(extra))) {
+        printf("*** Unexpected runtime error: ");
+        jv_dump(jv_invalid_get_msg(extra), 0);
+        printf(" for test: %s\n", prog);
         pass = 0;
       } else {
         jv_free(extra);
@@ -515,6 +523,16 @@ static void run_jq_exhaust_and_reuse_tests(void) {
 }
 
 
+static void run_jq_error_cb_tests(void) {
+  printf("Test jq default error callback\n");
+  fflush(stdout);
+  jq_state *jq = jq_init();
+  assert(jq);
+  jq_report_error(jq, jv_invalid_with_msg(jv_null()));
+  jq_teardown(&jq);
+}
+
+
 /// pthread regression test
 #ifdef HAVE_PTHREAD
 #define NUMBER_OF_THREADS 3
@@ -609,6 +627,16 @@ static void jv_test(void) {
     v = jv_invalid_get_msg(v);
     assert(strcmp(jv_string_value(v), "Expected separator between values at line 1, column 9 (while parsing '{\"a':\"12\"}')") == 0);
     jv_free(v);
+  }
+  {
+    struct jv_parser *parser = jv_parser_new(JV_PARSE_STREAM_ERRORS);
+    const char *input = "invalid";
+    jv_parser_set_buf(parser, input, strlen(input), 0);
+    jv v = jv_parser_next(parser);
+    assert(jv_get_kind(v) == JV_KIND_INVALID);
+    assert(jv_invalid_has_msg(jv_copy(v)));
+    jv_free(v);
+    jv_parser_free(parser);
   }
   /// Arrays and numbers
   {
@@ -739,6 +767,22 @@ static void jv_test(void) {
     assert(jv_string_length_bytes(jv_copy(str)) == sizeof(big) - 1);
     assert(!strcmp(big, jv_string_value(str)));
     jv_free(str);
+
+    jv codepoints = jv_array();
+    codepoints = jv_array_append(codepoints, jv_number(-0.5));
+    codepoints = jv_array_append(codepoints, jv_number(-1e100));
+    codepoints = jv_array_append(codepoints, jv_number(1e100));
+    codepoints = jv_array_append(codepoints, jv_number(INFINITY));
+    codepoints = jv_array_append(codepoints, jv_number(-INFINITY));
+    codepoints = jv_array_append(codepoints, jv_number(NAN));
+    codepoints = jv_array_append(codepoints, jv_number(-0.0));
+    codepoints = jv_array_append(codepoints, jv_number(0xD800));
+    codepoints = jv_array_append(codepoints, jv_number(1114111.9));
+    codepoints = jv_array_append(codepoints, jv_number(1114112.0));
+    jv imploded = jv_string_implode(codepoints);
+    jv exploded = jv_string_explode(imploded);
+    jv expected = jv_parse("[65533,65533,65533,65533,65533,65533,0,65533,1114111,65533]");
+    assert(jv_equal(exploded, expected));
   }
 
   /// Objects
@@ -759,5 +803,13 @@ static void jv_test(void) {
 
     //jv_dump(jv_copy(o2), 0); printf("\n");
     jv_free(o2);
+  }
+
+  {
+    jv msg = jv_string("boom");
+    jv x = jv_dump_string(jv_invalid_with_msg(jv_copy(msg)), JV_PRINT_INVALID);
+    assert(jv_equal(x, jv_string("<invalid:\"boom\">")));
+    assert(jv_get_refcnt(msg) == 1);
+    jv_free(msg);
   }
 }

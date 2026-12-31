@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <errno.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -351,6 +352,16 @@ static int is_break_error(jv error) {
   return ret;
 }
 
+// Same as jv_cmp on two numbers, but does not consume them.
+static int range_cmp(jv a, jv b) {
+#ifdef USE_DECNUM
+  if (jv_number_has_literal(a) && jv_number_has_literal(b))
+    return jv_cmp(jv_copy(a), jv_copy(b));
+#endif
+  double da = jv_number_value(a), db = jv_number_value(b);
+  return da < db || isnan(da) ? -1 : da == db ? 0 : 1;
+}
+
 #define ON_BACKTRACK(op) ((op)+NUM_OPCODES)
 
 jv jq_next(jq_state *jq) {
@@ -538,7 +549,7 @@ jv jq_next(jq_state *jq) {
         jv_free(max);
         jv_free(step);
         goto do_backtrack;
-      } else if (jv_cmp(jv_copy(*var), jv_copy(max)) * jv_cmp(jv_copy(step), jv_number(0)) >= 0) {
+      } else if (range_cmp(*var, max) * range_cmp(step, jv_number(0)) >= 0) {
         jv_free(max);
         jv_free(step);
         goto do_backtrack;
@@ -831,6 +842,7 @@ jv jq_next(jq_state *jq) {
     }
 
     case TRY_BEGIN:
+    case LABEL_BEGIN:
       stack_save(jq, pc - 1, stack_get_pos(jq));
       pc++; // skip handler offset this time
       break;
@@ -839,7 +851,8 @@ jv jq_next(jq_state *jq) {
       stack_save(jq, pc - 1, stack_get_pos(jq));
       break;
 
-    case ON_BACKTRACK(TRY_BEGIN): {
+    case ON_BACKTRACK(TRY_BEGIN):
+    case ON_BACKTRACK(LABEL_BEGIN): {
       if (!raising) {
         /*
          * `try EXP ...` -- EXP backtracked (e.g., EXP was `empty`), so we
@@ -863,6 +876,10 @@ jv jq_next(jq_state *jq) {
         goto do_backtrack;
       }
       jv_free(e);
+
+      // Propagate break's control-flow error to its label.
+      if (opcode == ON_BACKTRACK(TRY_BEGIN) && is_break_error(jv_copy(jq->error)))
+        goto do_backtrack;
 
       /*
        * Else we caught an error containing a non-error value, so we jump to
@@ -1057,7 +1074,8 @@ jv jq_format_error(jv msg) {
 // message.
 static void default_err_cb(void *data, jv msg) {
   msg = jq_format_error(msg);
-  fprintf((FILE *)data, "%s\n", jv_string_value(msg));
+  if (jv_get_kind(msg) == JV_KIND_STRING)
+    fprintf((FILE *)data, "%s\n", jv_string_value(msg));
   jv_free(msg);
 }
 

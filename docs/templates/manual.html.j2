@@ -18,8 +18,28 @@
         </div>
         <ul class="offcanvas-md-body nav nav-pills flex-column">
           {%- for section in sections %}
-          <li class="nav-item" data-bs-dismiss="offcanvas" data-bs-target="#contents">
-            <a class="nav-link" href="#{{ section.title | section_id }}">{{ section.title }}</a>
+          <li class="nav-item">
+            <div class="d-flex align-items-center">
+              <div class="flex-grow-1" data-bs-dismiss="offcanvas" data-bs-target="#contents">
+                <a class="nav-link" href="#{{ section.title | section_id }}">{{ section.title }}</a>
+              </div>
+              {%- if section.entries %}
+              <button type="button" class="btn px-2 py-1 text-body-secondary collapsed" data-bs-toggle="collapse"
+                data-bs-target="#topics-{{ section.title | section_id }}" aria-controls="topics-{{ section.title | section_id }}"
+                aria-expanded="false" aria-label="Topics in {{ section.title }}">
+                <span class="bi bi-chevron-up" aria-hidden="true"></span>
+              </button>
+              {%- endif %}
+            </div>
+            {%- if section.entries %}
+            <ul id="topics-{{ section.title | section_id }}" class="collapse list-unstyled ms-3 mb-2 small">
+              {%- for entry in section.entries %}
+              <li data-bs-dismiss="offcanvas" data-bs-target="#contents">
+                <a class="nav-link py-1" href="#{{ entry.title | entry_id }}">{{ entry.title | markdownify | no_paragraph }}</a>
+              </li>
+              {%- endfor %}
+            </ul>
+            {%- endif %}
           </li>
           {%- endfor %}
         </ul>
@@ -30,6 +50,11 @@
           {{- raise('Duplicate section id: ' ~ id) }}
         {%- endif %}
         {%- set _ = section_ids.__setitem__(id, true) %}
+      {%- endmacro %}
+      {%- macro check_list_item_ids(body) -%}
+        {%- for _, id in body | list_items %}
+          {{- check_section_id(id) }}
+        {%- endfor %}
       {%- endmacro %}
       <main id="main" class="col-md-9" data-bs-spy="scroll" data-bs-target="#contents" data-bs-threshold="0,1" data-bs-root-margin="-30% 0% -70%">
         <h1>{{ headline }}</h1>
@@ -49,14 +74,14 @@
         {%- for section in sections %}
         <section id="{{ section.title | section_id }}">{{ check_section_id(section.title | section_id) }}
           <h2>{{ section.title }} <a href="#{{ section.title | section_id }}" class="icon-link" aria-label="Link to this section: {{ section.title }}"><span class="bi bi-link-45deg" aria-hidden="true"></span></a></h2>
-          {{ section.body | markdownify if section.body }}
+          {{ section.body | markdownify if section.body }}{{ check_list_item_ids(section.body) if section.body }}
           {%- for entry in section.entries %}
           <section id="{{ entry.title | entry_id }}">{{ check_section_id(entry.title | entry_id) }}
             <h3>
               {{ entry.title | markdownify | no_paragraph }}
               <a href="#{{ entry.title | entry_id }}" class="icon-link" aria-label="Link to this section: {{ entry.title }}"><span class="bi bi-link-45deg" aria-hidden="true"></span></a>
             </h3>
-            {{ entry.body | markdownify }}
+            {{ entry.body | markdownify }}{{ check_list_item_ids(entry.body) }}
             {%- if entry.examples %}
             <div class="pb-3">
               {%- set exampleID = unique_id() %}
@@ -111,6 +136,12 @@
         {%- for section in sections %}
         {%- for entry in section.entries %}
         {{ entry.title | search_id | tojson }}: {{ entry.title | entry_id | tojson }},
+        {%- for title, id in entry.body | list_items %}
+        {{ title | tojson }}: {{ id | tojson }},
+        {%- endfor %}
+        {%- endfor %}
+        {%- for title, id in (section.body or '') | list_items %}
+        {{ title | tojson }}: {{ id | tojson }},
         {%- endfor %}
         {{ section.title | search_id | tojson }}: {{ section.title | section_id | tojson }}{{ "," if not loop.last }}
         {%- endfor %}

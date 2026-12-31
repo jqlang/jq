@@ -495,6 +495,16 @@ flatten(3,2,1)
 # Slices
 #
 
+# A dot is accepted before an index and before an iterator, so accept it before a
+# slice too (issue #3806).
+.a.[1:], .a.[:2], .a.[1:2], .a.[-1:], .a.[1:]?
+{"a":[1,2,3]}
+[2,3]
+[1,2]
+[2]
+[3]
+[2,3]
+
 [.[3:2], .[-5:4], .[:-2], .[-2:], .[3:3][1:], .[10:]]
 [0,1,2,3,4,5,6]
 [[], [2,3], [0,1,2,3,4], [5,6], [], []]
@@ -502,6 +512,15 @@ flatten(3,2,1)
 [.[3:2], .[-5:4], .[:-2], .[-2:], .[3:3][1:], .[10:]]
 "abcdefghi"
 ["","","abcdefg","hi","",""]
+
+# Extending an array slice should not expose elements past the slice (#3022)
+[range(10)] | .[0:3] | .[5] = true
+null
+[0,1,2,null,null,true]
+
+[range(6) | {index: .}] | .[1:3] | .[5] = true
+null
+[{"index":1},{"index":2},null,null,null,true]
 
 del(.[2:4],.[0],.[-2:])
 [0,1,2,3,4,5,6,7]
@@ -756,6 +775,10 @@ null
 null
 "string (\"123\\u0000456\") cannot be parsed as a number"
 
+"" | try tonumber catch .
+null
+"string (\"\") cannot be parsed as a number"
+
 map(toboolean)
 ["false","true",false,true]
 [false,true,false,true]
@@ -933,6 +956,16 @@ def x(a;b): a as $a | b as $b | $a + $b; def y($a;$b): $a + $b; def check(a;b): 
 [1,2,3]
 true
 
+def x: 0; def f($x; g; $g): [$x, x, g, $g]; f(1; 2; 3)
+null
+[1,0,2,3]
+
+%%FAIL
+def f($x): x; f(1)
+jq: error: x/0 is not defined at <top-level>, line 1, column 12:
+    def f($x): x; f(1)
+               ^
+
 # test backtracking through function calls and returns
 # this test is *evil*
 [[20,10][1,0] as $x | def f: (100,200) as $y | def g: [$x + $y, .]; . + $x | g; f[0] | [f][0][1] | f]
@@ -996,21 +1029,21 @@ null
 [null, null, null, null, null, "foo"]
 
 # Destructuring DUP/POP issues
-.[] | . as {a:$a} ?// {a:$a} ?// {a:$a} | $a
+try (.[] | . as {a:$a} ?// {a:$a} ?// {a:$a} | $a) catch .
 [[3],[4],[5],6]
-# Runtime error: "jq: Cannot index array with string (\"c\")"
+"Cannot index array with string (\"a\")"
 
-.[] as {a:$a} ?// {a:$a} ?// {a:$a} | $a
+try (.[] as {a:$a} ?// {a:$a} ?// {a:$a} | $a) catch .
 [[3],[4],[5],6]
-# Runtime error: "jq: Cannot index array with string (\"c\")"
+"Cannot index array with string (\"a\")"
 
-[[3],[4],[5],6][] | . as {a:$a} ?// {a:$a} ?// {a:$a} | $a
+try ([[3],[4],[5],6][] | . as {a:$a} ?// {a:$a} ?// {a:$a} | $a) catch .
 null
-# Runtime error: "jq: Cannot index array with string (\"c\")"
+"Cannot index array with string (\"a\")"
 
-[[3],[4],[5],6] | .[] as {a:$a} ?// {a:$a} ?// {a:$a} | $a
+try ([[3],[4],[5],6] | .[] as {a:$a} ?// {a:$a} ?// {a:$a} | $a) catch .
 null
-# Runtime error: "jq: Cannot index array with string (\"c\")"
+"Cannot index array with string (\"a\")"
 
 .[] | . as {a:$a} ?// {a:$a} ?// $a | $a
 [[3],[4],[5],6]
@@ -1104,6 +1137,40 @@ label $out | . as [$a] ?// $b | {$a, $b}, break $out
 [7]
 [{"a":7,"b":null}]
 
+# break passes through try and ? to its label
+[label $out | try (1, break $out, 2) catch ., 3]
+null
+[1]
+
+[label $out | (1, break $out, 2)?, 3]
+null
+[1]
+
+[label $out | .[] | try (if . > 2 then break $out else . end) catch "caught"]
+[1,2,3,4]
+[1,2]
+
+[label $out | try (label $in | try (1, break $out, 2) catch ., 3) catch ., 4]
+null
+[1]
+
+[label $out | try (label $in | (1, break $in, 2)?, 3) catch ., 4]
+null
+[1,4]
+
+[label $out | try error("x") catch (., break $out), 1]
+null
+["x"]
+
+# errors that are not raised by break are still caught
+[label $out | try (1, error("x")) catch ., 2]
+null
+[1,"x",2]
+
+[try error({__jq: "x"}) catch ., try error({__jq: 0, a: 1}) catch .]
+null
+[{"__jq":"x"},{"__jq":0,"a":1}]
+
 . as $dot|any($dot[];not)
 [1,2,3,4,true,false,1,2,3,4,5]
 true
@@ -1182,6 +1249,43 @@ path(.)
 42
 []
 
+# Regression test for #3128
+[path({} as {$a} | .), path(. as {$a} | .)]
+null
+[[], []]
+
+path({meta: {key: "a"}} as {meta: {$key}} | .[$key])
+{"a": 1}
+["a"]
+
+[path({key: "a"} as {$key} ?// [$key] | .[$key]), path(["a"] as {$key} ?// [$key] | .[$key])]
+{"a": 1}
+[["a"], ["a"]]
+
+path(foreach ({"k": "a"}) as {$k} (.; .[$k]; .))
+{"a": 1, "b": 2}
+["a"]
+
+[path(foreach ({"k": "a"}, {"k": "b"}) as {$k} (.; .))]
+{"a": 1, "b": 2}
+[[], []]
+
+[path(foreach ({"k": "a"}) as {$k} ?// [$k] (.; .[$k]; .)), path(foreach (["a"]) as {$k} ?// [$k] (.; .[$k]; .))]
+{"a": 1}
+[["a"], ["a"]]
+
+[del(foreach ({"k": "a"}) as {$k} (.; .[$k]; .)), (foreach ({"k": "a"}) as {$k} (.; .[$k]; .) |= . + 10)]
+{"a": 1, "b": 2}
+[{"b": 2}, {"a": 11, "b": 2}]
+
+[try path(foreach .a as {$k} (null; .; $k)) catch ., try del(foreach .a as {$k} (null; .; $k)) catch .]
+{"a": {"k": "x"}, "x": 42}
+["Invalid path expression with result \"x\"", "Invalid path expression with result \"x\""]
+
+path(foreach .a as $k (null; .; $k.k))
+{"a": {"k": "x"}, "x": 42}
+["a", "k"]
+
 try path(.a | map(select(.b == 0))) catch .
 {"a":[{"b":0}]}
 "Invalid path expression with result [{\"b\":0}]"
@@ -1228,6 +1332,35 @@ null
 {"bar":false, "foo": [null, 20]}
 {"bar":false}
 
+# Deletions under positive and negative aliases use the original array.
+del(.[0][-6], .[-1][6]), del(.[-1][-6], .[0][6])
+[[0,1,2,3,4,5,6,7,8,9]]
+[[0,1,2,3,5,7,8,9]]
+[[0,1,2,3,5,7,8,9]]
+
+del(.[-1][0], .[0][0].x)
+[[{"x":1},null,{}]]
+[[null,{}]]
+
+del(.[0][0:2], .[-1][1:3])
+[[{},null,2,{},4]]
+[[{},4]]
+
+del(.[0:1][0][1], .[0][0])
+[[0,1,2,3,4],[5,6,7]]
+[[2,3,4],[5,6,7]]
+
+. as $x | del(.a.b, .a.c, .d), del(.a.b, .a.e[0], .d), $x
+{"a":{"b":1,"c":2,"e":[3,4]},"d":5}
+{"a":{"e":[3,4]}}
+{"a":{"c":2,"e":[4]}}
+{"a":{"b":1,"c":2,"e":[3,4]},"d":5}
+
+try del(.a.b, .c.d) catch ., .
+{"a":{"b":1},"c":[2]}
+"Cannot index array with string (\"d\")"
+{"a":{"b":1},"c":[2]}
+
 delpaths([[-200]])
 [1,2,3]
 [1,2,3]
@@ -1235,6 +1368,24 @@ delpaths([[-200]])
 try delpaths(0) catch .
 {}
 "Paths must be specified as an array"
+
+# #3802: slices of one array share storage but start at different offsets
+.[0:2] == .[1:3]
+[10,20,30]
+false
+
+.[0:2] == .[0:2], .[1:][0:2] == .[1:3]
+[10,20,30]
+true
+true
+
+[.[0:2], .[1:3]] | unique
+[10,20,30]
+[[10,20],[20,30]]
+
+try delpaths([[.[0:2], 0], [.[1:3]]]) catch .
+[10,20,30]
+"Cannot update field at array index of array"
 
 del(.), del(empty), del((.foo,.bar,.baz) | .[2,3,0]), del(.foo[0], .bar[0], .foo, .baz.bar[0].x)
 {"foo": [0,1,2,3,4], "bar": [0,1]}
@@ -1737,6 +1888,10 @@ true
 {}
 false
 
+[.[] as $x | .[] as $y | $x | contains($y)]
+[true, false]
+[true, false, false, true]
+
 sort
 [42,[2,5,3,11],10,{"a":42,"b":2},{"a":42},true,2,[2,6],"hello",null,[2,5,6],{"a":[],"b":1},"abc","ab",[3,10],{},false,"abcd",null]
 [null,null,false,true,2,10,42,"ab","abc","abcd","hello",[2,5,3,11],[2,5,6],[2,6],[3,10],{},{"a":42},{"a":42,"b":2},{"a":[],"b":1}]
@@ -1970,6 +2125,12 @@ strftime("%A, %B %d, %Y")
 1435677542.822351
 "Tuesday, June 30, 2015"
 
+# Non-ASCII text in the format must survive the C library's code page
+# on Windows (it failed with "result too long" under code page 932)
+[strftime("%Y年%m月%d日 ✓"), strflocaltime("%H時%M分 📅")]
+[2015,5,30,15,19,2,2,180]
+["2015年06月30日 ✓","15時19分 📅"]
+
 strftime("%Y-%m-%dT%H:%M:%SZ")
 [2024,2,15]
 "2024-03-15T00:00:00Z"
@@ -2013,6 +2174,21 @@ try mktime catch .
 ["a",1,2,3,4,5,6,7]
 "mktime requires parsed datetime inputs"
 
+# every field is carried into the larger fields instead of being clamped;
+# a year that does not fit in an int is an error (#3731)
+[.[] | try mktime catch .]
+[[2015,0,1,0,0,3e9,3,0],[2100,0,1,0,0,-3e9,5,0],[1e10,0,1,0,0,0,0,0],[2015,0,1,0,0,86400,3,0]]
+[4420070400,1102444800,"mktime requires parsed datetime inputs",1420156800]
+
+1420070400 | gmtime | .[5] += 3e9 | mktime | todate
+null
+"2110-01-25T05:20:00Z"
+
+# a day of the month past INT_MAX is carried in whole 400-year cycles
+[-5877985,0,2147625901,0,0,0,0,0] | mktime
+null
+1420070400
+
 # oss-fuzz #67403: non-string argument with number input fails assert
 try ["OK", strftime([])] catch ["KO", .]
 0
@@ -2051,6 +2227,30 @@ null
 null
 [1900,0,1,10,15,0,1,0]
 
+try strptime("%Y-%m-%d") catch .
+"2015-03-05\u0000x"
+"strptime/1 cannot handle strings containing NUL"
+
+try strptime("%Y-%m-%d\u0000x") catch .
+"2015-03-05"
+"strptime/1 cannot handle strings containing NUL"
+
+try strftime("%Y\u0000%m") catch .
+0
+"strftime/1 cannot handle strings containing NUL"
+
+try strftime("%Y\u0000%m") catch .
+[2015,2,5,23,51,47,4,63]
+"strftime/1 cannot handle strings containing NUL"
+
+try strflocaltime("%Y\u0000%m") catch .
+0
+"strflocaltime/1 cannot handle strings containing NUL"
+
+try strflocaltime("%Y\u0000%m") catch .
+[2015,2,5,23,51,47,4,63]
+"strflocaltime/1 cannot handle strings containing NUL"
+
 [-3,-2,-1,0,1 | gmtime | mktime]
 null
 [-3,-2,-1,0,1]
@@ -2060,10 +2260,14 @@ null
 -1
 
 # Check day-of-week and day of year computations
-# (should trip an assert if this fails)
-last(range(365 * 67)|("1970-03-01T01:02:03Z"|strptime("%Y-%m-%dT%H:%M:%SZ")|mktime) + (86400 * .)|strftime("%Y-%m-%dT%H:%M:%SZ")|strptime("%Y-%m-%dT%H:%M:%SZ"))
+[range(365 * 4 + 1)|("1970-03-01T01:02:03Z"|strptime("%Y-%m-%dT%H:%M:%SZ")|mktime) + (86400 * .)|select(gmtime != (strftime("%Y-%m-%dT%H:%M:%SZ")|strptime("%Y-%m-%dT%H:%M:%SZ")))]
 null
-[2037,1,11,1,2,3,3,41]
+[]
+
+# a day of the year that does not match the date (used to abort on macOS)
+"2024-01-05 100" | strptime("%Y-%m-%d %j") | mktime
+null
+1704412800
 
 # fromdateiso8601 accepts the calendar, ordinal and week date forms,
 # in both the extended and the basic representation
@@ -2075,6 +2279,21 @@ null
 [("2015-03-05T23:51:47.25Z", "2015-03-05T23:51:47,25Z", "20150305T235147.25Z") | fromdateiso8601]
 null
 [1425599507.25,1425599507.25,1425599507.25]
+
+# UTC offsets must not change how the same fractional instant rounds.
+[("2026-01-01T00:00:00.000015378Z", "2025-12-31T16:00:00.000015378-08:00", "2026-01-01T09:00:00.000015378+09:00") | fromdateiso8601] | unique | length
+null
+1
+
+# The same millisecond after the epoch on different calendar days.
+[("1970-01-01T00:00:00.001Z", "1969-12-31T16:00:00.001-08:00") | fromdateiso8601 * 1000 | floor]
+null
+[1,1]
+
+# Fractional hours that represent a whole number of seconds.
+"1970-01-01T00.2825Z" | fromdateiso8601
+null
+1017
 
 # UTC offsets; an absent offset means UTC
 [("2015-03-06T08:51:47+09:00", "2015-03-06T08:51:47+0900", "2015-03-06T08:51:47+09", "2015-03-05T18:21:47-05:30", "2015-03-05T23:51:47z", "2015-03-05T23:51:47") | fromdateiso8601]
@@ -2095,6 +2314,16 @@ null
 [("+012015-03-05T23:51:47Z", "-000001-01-01T00:00:00Z", "+0020150305T235147Z", "+2025-03-05", "+02025-03-05", "+0002025-03-05") | try fromdateiso8601 catch "ERR"]
 null
 [316995119507,-62198755200,1425599507,"ERR","ERR","ERR"]
+
+# todateiso8601 pads the year to four digits, and writes years outside
+# 0000 to 9999 with a sign and at least six digits
+map(todate)
+[[1,0,1,0,0,0,0,0],[999,11,31,23,59,59,0,0],[1000,0,1,0,0,0,0,0],[1970,0,1,0,0,0,0,0],[9999,11,31,23,59,59,0,0],[10000,0,1,0,0,0,0,0],[12015,2,5,23,51,47,0,0],[1000000,0,1,0,0,0,0,0],[0,0,1,0,0,0,0,0],[-1,0,1,0,0,0,0,0]]
+["0001-01-01T00:00:00Z","0999-12-31T23:59:59Z","1000-01-01T00:00:00Z","1970-01-01T00:00:00Z","9999-12-31T23:59:59Z","+010000-01-01T00:00:00Z","+012015-03-05T23:51:47Z","+1000000-01-01T00:00:00Z","0000-01-01T00:00:00Z","-000001-01-01T00:00:00Z"]
+
+try todate catch .
+["a",1,2,3,4,5,6,7]
+"todateiso8601 requires parsed datetime inputs"
 
 # "24:00:00" is midnight of the following day, at any precision
 [("2015-03-05T24:00:00Z", "2015-03-05T24:00Z", "2015-03-05T24Z") | fromdateiso8601 | todate]
@@ -2338,6 +2567,14 @@ try join(1) catch .
 ["a","b"]
 "string (\"a\") and number (1) cannot be added"
 
+join(null)
+["a","b"]
+"ab"
+
+try join(",") catch .
+"abc"
+"Cannot iterate over string (\"abc\")"
+
 {if:0,and:1,or:2,then:3,else:4,elif:5,end:6,as:7,def:8,reduce:9,foreach:10,try:11,catch:12,label:13,import:14,include:15,module:16}
 null
 {"if":0,"and":1,"or":2,"then":3,"else":4,"elif":5,"end":6,"as":7,"def":8,"reduce":9,"foreach":10,"try":11,"catch":12,"label":13,"import":14,"include":15,"module":16}
@@ -2550,6 +2787,14 @@ true
 [9007199254740992,"9007199254740992",true]
 [13911860366432392,"13911860366432392",true]
 
+# Literals with more than 17 significant digits round to the nearest double
+.[] * 1 | tostring
+[100000000000000041, -12345678901234565.4, 9007199254740993.000000000000001, 1.00000000000000011102230246251565404236316680908203125001]
+"100000000000000050"
+"-12345678901234566"
+"9007199254740994"
+"1.0000000000000002"
+
 # abs, fabs, length
 abs
 "abc"
@@ -2660,9 +2905,10 @@ null
 "hi there!"
 "caught outside ho"
 
-.[]|(try . catch (if .=="ho" then "BROKEN"|error else empty end)) | if .=="ho" then error else "\(.) there!" end
+try (.[]|(try . catch (if .=="ho" then "BROKEN"|error else empty end)) | if .=="ho" then error else "\(.) there!" end) catch .
 ["hi","ho"]
 "hi there!"
+"ho"
 
 try (try error catch "inner catch \(.)") catch "outer catch \(.)"
 "foo"
@@ -2707,6 +2953,14 @@ true
 implode|explode
 [-1,0,1,2,3,1114111,1114112,55295,55296,57343,57344,1.1,1.9]
 [65533,0,1,2,3,1114111,65533,55295,65533,65533,57344,1,1]
+
+implode|explode
+[-0.5,-1e100,1e100,-0.0,1114111.9]
+[65533,65533,65533,0,1114111]
+
+[infinite, -infinite] | implode | explode
+null
+[65533,65533]
 
 map(try implode catch .)
 [123,["a"],[nan]]
@@ -2802,6 +3056,12 @@ try ["ok", setpath([1]; 1)] catch ["ko", .]
 try fromjson catch .
 "{'a': 123}"
 "Invalid string literal; expected \", but got ' at line 1, column 5 (while parsing '{'a': 123}')"
+
+# RS outside of a string suggests --seq #3156
+
+try fromjson catch .
+"[1\u001e]"
+"Unexpected record separator (RS); use --seq for JSON text sequences at line 1, column 3 (while parsing '[1\u001e]')"
 
 # ltrimstr/1 rtrimstr/1 don't leak on invalid input #2977
 
@@ -2910,6 +3170,11 @@ try delpaths([[range(10001) | 0]]) catch .
 null
 "Path too deep"
 
+# a too-deep comparison of two paths is an error, not an abort
+try ((reduce range(10000) as $i ([]; [.])) as $x | null | delpaths([[$x], [$x]])) catch .
+null
+"Comparison too deep"
+
 # regression test for CVE-2026-40612
 reduce range(10000) as $_ ([]; [.]) | contains([[]])
 null
@@ -2949,3 +3214,11 @@ null
 try ((reduce range(10001) as $_ ({}; {a: .})) as $x | [$x, $x] | unique) catch .
 null
 "Comparison too deep"
+
+# halt_error/1 reports its exit code argument, not its input, when the
+# argument is not a number
+.[] as [$x, $y] | try ($x | halt_error($y)) catch .
+[["bye","x"],[1,null],[[1,2],{"a":1}]]
+"string (\"x\") halt_error/1: number required"
+"null (null) halt_error/1: number required"
+"object ({\"a\":1}) halt_error/1: number required"

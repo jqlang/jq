@@ -79,6 +79,7 @@ static inst* inst_new(opcode op) {
   i->arglist = gen_noop();
   i->source = UNKNOWN_LOCATION;
   i->locfile = 0;
+  i->compiled = 0;
   return i;
 }
 
@@ -162,7 +163,7 @@ block gen_const_global(jv constant, const char *name) {
          (OP_HAS_CONSTANT | OP_HAS_VARIABLE | OP_HAS_BINDING));
   inst* i = inst_new(STORE_GLOBAL);
   i->imm.constant = constant;
-  i->symbol = strdup(name);
+  i->symbol = jv_mem_strdup(name);
   i->any_unbound = 0;
   return inst_block(i);
 }
@@ -212,7 +213,7 @@ void inst_set_target(block b, block target) {
 block gen_op_unbound(opcode op, const char* name) {
   assert(opcode_describe(op)->flags & OP_HAS_BINDING);
   inst* i = inst_new(op);
-  i->symbol = strdup(name);
+  i->symbol = jv_mem_strdup(name);
   i->any_unbound = 1;
   return inst_block(i);
 }
@@ -270,10 +271,6 @@ int block_has_only_binders_and_imports(block binders, int bindflags) {
     }
   }
   return 1;
-}
-
-static int inst_is_binder(inst *i, int bindflags) {
-  return !((opcode_describe(i->op)->flags & bindflags) != bindflags && i->op != MODULEMETA);
 }
 
 int block_has_only_binders(block binders, int bindflags) {
@@ -557,12 +554,15 @@ block gen_function(const char* name, block formals, block body) {
     i->nformals = 0;
     if (i->op == CLOSURE_PARAM_REGULAR) {
       i->op = CLOSURE_PARAM;
-      body = gen_var_binding(gen_call(i->symbol, gen_noop()), i->symbol, body);
+      block call = gen_call(i->symbol, gen_noop());
+      block_bind_subblock(inst_block(i), call, OP_IS_CALL_PSEUDO | OP_HAS_BINDING, 0);
+      body = gen_var_binding(call, i->symbol, body);
+    } else {
+      block_bind_subblock(inst_block(i), body, OP_IS_CALL_PSEUDO | OP_HAS_BINDING, 0);
     }
-    block_bind_subblock(inst_block(i), body, OP_IS_CALL_PSEUDO | OP_HAS_BINDING, 0);
   }
   i->subfn = body;
-  i->symbol = strdup(name);
+  i->symbol = jv_mem_strdup(name);
   i->any_unbound = -1;
   i->nformals = nformals;
   i->arglist = formals;
@@ -856,6 +856,30 @@ block gen_reduce(block source, block matcher, block init, block body) {
 
 block gen_foreach(block source, block matcher, block init, block update, block extract) {
   block state_var = gen_op_var_fresh(STOREV, "foreach");
+  block body = BLOCK(gen_op_bound(LOADVN, state_var),
+                     // generate updated state
+                     update,
+                     // save the updated state for value extraction
+                     gen_op_simple(DUP),
+                     // save new state
+                     gen_op_bound(STOREV, state_var),
+                     // extract an output...
+                     extract);
+  if (block_is_single(matcher) && matcher.first->op == STOREV) {
+    // A plain variable binding only stores the value, so it cannot affect
+    // the path being tracked; skip the subexpression scope in that case.
+    body = bind_matcher(matcher, body);
+  } else {
+    // Destructuring indexes into the yielded value; do it in a subexpression
+    // so that it does not contribute to the path being tracked.
+    body = BLOCK(gen_op_simple(DUP),
+                 gen_op_simple(SUBEXP_BEGIN),
+                 bind_alternation_matchers(matcher,
+                                           BLOCK(gen_op_simple(SUBEXP_END),
+                                                 gen_op_simple(POP),
+                                                 gen_op_simple(POP),
+                                                 body)));
+  }
   return BLOCK(gen_op_simple(DUP),
                init,
                state_var,
@@ -864,17 +888,7 @@ block gen_foreach(block source, block matcher, block init, block update, block e
                source,
                // destructure the value into variable(s) for all the code
                // in the body to see
-               bind_alternation_matchers(matcher,
-                            // load the loop state variable
-                            BLOCK(gen_op_bound(LOADVN, state_var),
-                                  // generate updated state
-                                  update,
-                                  // save the updated state for value extraction
-                                  gen_op_simple(DUP),
-                                  // save new state
-                                  gen_op_bound(STOREV, state_var),
-                                  // extract an output...
-                                  extract)));
+               body);
 }
 
 block gen_definedor(block a, block b) {
@@ -914,12 +928,6 @@ int block_has_main(block top) {
     if (c->op == TOP)
       return 1;
   }
-  return 0;
-}
-
-int block_is_funcdef(block b) {
-  if (b.first != NULL && b.first->op == CLOSURE_CREATE)
-    return 1;
   return 0;
 }
 
@@ -1005,7 +1013,21 @@ block gen_destructure(block var, block matchers, block body) {
     top = BLOCK(top, gen_op_simple(DUP));
   }
 
-  return BLOCK(top, gen_subexp(var), gen_op_simple(POP), bind_alternation_matchers(matchers, body));
+  // A plain variable binding only stores the value, so it cannot affect
+  // the path being tracked; skip the subexpression scope in that case.
+  if (block_is_single(matchers) && matchers.first->op == STOREV)
+    return BLOCK(top, gen_subexp(var), gen_op_simple(POP), bind_matcher(matchers, body));
+
+  // Destructuring indexes into the value; do it in a subexpression so that
+  // it does not contribute to the path being tracked.
+  return BLOCK(top,
+               gen_op_simple(SUBEXP_BEGIN),
+               gen_subexp(var),
+               gen_op_simple(POP),
+               bind_alternation_matchers(matchers,
+                                         BLOCK(gen_op_simple(SUBEXP_END),
+                                               gen_op_simple(POP),
+                                               body)));
 }
 
 // Like gen_var_binding(), but bind `break`'s wildcard unbound variable
@@ -1021,7 +1043,7 @@ block gen_cond(block cond, block iftrue, block iffalse) {
                               BLOCK(gen_op_simple(POP), iffalse)));
 }
 
-block gen_try(block exp, block handler) {
+static block gen_try_op(opcode op, block exp, block handler) {
   /*
    * Produce:
    *
@@ -1053,8 +1075,12 @@ block gen_try(block exp, block handler) {
     handler = BLOCK(gen_op_simple(DUP), gen_op_simple(POP));
 
   block jump = gen_op_target(JUMP, handler);
-  return BLOCK(gen_op_target(TRY_BEGIN, jump), exp, gen_op_simple(TRY_END),
+  return BLOCK(gen_op_target(op, jump), exp, gen_op_simple(TRY_END),
                jump, handler);
+}
+
+block gen_try(block exp, block handler) {
+  return gen_try_op(TRY_BEGIN, exp, handler);
 }
 
 block gen_label(const char *label, block exp) {
@@ -1070,17 +1096,20 @@ block gen_label(const char *label, block exp) {
                                    // Can't use gen_binop(), as that's firmly
                                    // stuck in parser.y as it refers to things
                                    // like EQ.
-                                   gen_try(exp,
-                                           gen_cond(cond,
-                                                    gen_op_simple(BACKTRACK),
-                                                    gen_call("error", gen_noop())))));
+                                   //
+                                   // LABEL_BEGIN is a TRY_BEGIN that also
+                                   // catches break, which TRY_BEGIN does not.
+                                   gen_try_op(LABEL_BEGIN, exp,
+                                              gen_cond(cond,
+                                                       gen_op_simple(BACKTRACK),
+                                                       gen_call("error", gen_noop())))));
 }
 
 block gen_cbinding(const struct cfunction* cfunctions, int ncfunctions, block code) {
   for (int cfunc=0; cfunc<ncfunctions; cfunc++) {
     inst* i = inst_new(CLOSURE_CREATE_C);
     i->imm.cfunc = &cfunctions[cfunc];
-    i->symbol = strdup(cfunctions[cfunc].name);
+    i->symbol = jv_mem_strdup(cfunctions[cfunc].name);
     i->nformals = cfunctions[cfunc].nargs - 1;
     i->any_unbound = 0;
     code = BLOCK(inst_block(i), code);
@@ -1108,27 +1137,12 @@ static int count_cfunctions(block b) {
   return n;
 }
 
-#ifndef WIN32
-extern char **environ;
-#endif
-
 static jv
 make_env(jv env)
 {
   if (jv_is_valid(env))
     return jv_copy(env);
-  jv r = jv_object();
-  if (environ == NULL)
-    return r;
-  for (size_t i = 0; environ[i] != NULL; i++) {
-    const char *eq;
-
-    if ((eq = strchr(environ[i], '=')) == NULL)
-      r = jv_object_delete(r, jv_string(environ[i]));
-    else
-      r = jv_object_set(r, jv_string_sized(environ[i], eq - environ[i]), jv_string(eq + 1));
-  }
-  return jv_copy(r);
+  return jv_copy(get_env());
 }
 
 // Expands call instructions into a calling sequence
@@ -1282,13 +1296,13 @@ static int compile(struct bytecode* bc, block b, struct locfile* lf, jv args, jv
     bc->subfunctions = jv_mem_calloc(bc->nsubfunctions, sizeof(struct bytecode*));
     for (inst* curr = b.first; curr; curr = curr->next) {
       if (curr->op == CLOSURE_CREATE) {
-        struct bytecode* subfn = jv_mem_alloc(sizeof(struct bytecode));
+        struct bytecode* subfn = jv_mem_calloc(1, sizeof(struct bytecode));
         bc->subfunctions[curr->imm.intval] = subfn;
         subfn->globals = bc->globals;
         subfn->parent = bc;
-        subfn->nclosures = 0;
         subfn->debuginfo = jv_object_set(jv_object(), jv_string("name"), jv_string(curr->symbol));
         jv params = jv_array();
+        int param_errors = 0;
         for (inst* param = curr->arglist.first; param; param = param->next) {
           assert(param->op == CLOSURE_PARAM);
           assert(param->bound_by == param);
@@ -1296,7 +1310,7 @@ static int compile(struct bytecode* bc, block b, struct locfile* lf, jv args, jv
           if (subfn->nclosures >= ARG_NEWCLOSURE) {
             locfile_locate(lf, curr->source,
                 "function has too many parameters (max %d)", ARG_NEWCLOSURE - 1);
-            errors++;
+            param_errors++;
             break;
           }
           param->imm.intval = subfn->nclosures++;
@@ -1304,8 +1318,13 @@ static int compile(struct bytecode* bc, block b, struct locfile* lf, jv args, jv
           params = jv_array_append(params, jv_string(param->symbol));
         }
         subfn->debuginfo = jv_object_set(subfn->debuginfo, jv_string("params"), params);
-        errors += compile(subfn, curr->subfn, lf, args, env);
-        curr->subfn = gen_noop();
+        if (param_errors) {
+          errors += param_errors;
+          subfn->constants = jv_invalid();
+        } else {
+          errors += compile(subfn, curr->subfn, lf, args, env);
+          curr->subfn = gen_noop();
+        }
       }
     }
   } else {

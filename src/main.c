@@ -5,7 +5,10 @@
 #ifdef HAVE_SETLOCALE
 #include <locale.h>
 #endif
+#include <limits.h>
+#include <math.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -35,12 +38,21 @@ extern void jv_tsd_dtoa_ctx_init();
 #endif
 
 #include "jv.h"
+#include "jv_alloc.h"
 #include "jq.h"
 #include "util.h"
 #include "src/version.h"
 #include "src/config_opts.inc"
 
 int jq_testsuite(jv lib_dirs, int verbose, int argc, char* argv[]);
+
+/* Use write(2) directly because stdio is not async-signal-safe. */
+static void sigint_handler(int signo) {
+  static const char color_reset[] = "\033[0m";
+  (void)write(STDOUT_FILENO, color_reset, sizeof(color_reset) - 1);
+  signal(signo, SIG_DFL);
+  raise(signo);
+}
 
 /*
  * For a longer help message we could use a better option parsing
@@ -91,7 +103,7 @@ static void usage(int code, int keep_it_short) {
       "      --stream-errors       implies --stream and report parse error as\n"
       "                            an array;\n"
       "      --seq                 parse input/output as application/json-seq;\n"
-      "  -f, --from-file           load the filter from a file;\n"
+      "  -f, --from-file           load the filter from a file ('-' for stdin);\n"
       "  -L, --library-path dir    search modules from the directory;\n"
       "      --arg name value      set $name to the string value;\n"
       "      --argjson name value  set $name to the JSON value;\n"
@@ -120,6 +132,22 @@ static void die(void) {
   fprintf(stderr, "Use jq --help for help with command-line options,\n");
   fprintf(stderr, "or see the jq manpage, or online docs at https://jqlang.org\n");
   exit(2);
+}
+
+static jv load_program(const char *filename) {
+  if (strcmp(filename, "-") != 0)
+    return jv_load_file(filename, 1);
+
+  jq_util_input_state *state = jq_util_input_init(NULL, NULL);
+  jq_util_input_set_parser(state, NULL, 1);
+  jq_util_input_add_input(state, "-");
+  jv source = jq_util_input_next_input(state);
+  if (jq_util_input_errors(state)) {
+    jv_free(source);
+    source = jv_invalid(); // the input reader already reported the error
+  }
+  jq_util_input_free(&state);
+  return source;
 }
 
 static int isoptish(const char* text) {
@@ -206,6 +234,11 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
       priv_fwrite("\0", 1, stdout, dumpopts & JV_PRINT_ISATTY);
     if (options & UNBUFFERED_OUTPUT)
       fflush(stdout);
+    if (ferror(stdout)) {
+      // The output is already incomplete, main() reports the error
+      result = jv_invalid();
+      break;
+    }
   }
   if (jq_halted(jq)) {
     // jq program invoked `halt` or `halt_error`
@@ -213,11 +246,18 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
     if (!jv_is_valid(exit_code))
       ret = JQ_OK;
     else if (jv_get_kind(exit_code) == JV_KIND_NUMBER) {
-      ret = jv_number_value(exit_code);
-      // Negative values would be mistaken for JQ_OK_NULL_KIND and friends,
-      // so keep the low 8 bits, like exit(3) does on POSIX systems.
-      if (ret < 0)
-        ret &= 0xff;
+      double code = jv_number_value(exit_code);
+      // Check the range before converting to int.
+      if (!isfinite(code) || code > (double)INT_MAX || code < (double)INT_MIN) {
+        ret = JQ_ERROR_UNKNOWN;
+      } else {
+        int status = (int)code;
+        // Keep the low 8 bits, like exit(3) does on POSIX systems.
+        ret = (unsigned int)status & 0xff;
+        // A nonzero status such as 256 must not look like success.
+        if (ret == 0 && status != 0)
+          ret = JQ_ERROR_UNKNOWN;
+      }
     } else
       ret = JQ_ERROR_UNKNOWN;
     jv_free(exit_code);
@@ -227,6 +267,10 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
     } else if (jv_is_valid(error_message)) {
       if (jv_get_kind(error_message) != JV_KIND_STRING) {
         error_message = jv_dump_string(error_message, 0);
+        if (!jv_is_valid(error_message)) {
+          jv_free(error_message);
+          error_message = jv_string("<value too large>");
+        }
       }
       // No prefix or trailing newline should be added to the output of
       // `halt_error`.
@@ -245,7 +289,8 @@ static int process(jq_state *jq, jv value, int flags, int dumpopts, int options)
     } else {
       msg = jv_dump_string(msg, 0);
       fprintf(stderr, "jq: error (at %s) (not a string): %s\n",
-              jv_string_value(input_pos), jv_string_value(msg));
+              jv_string_value(input_pos), jv_is_valid(msg) ?
+              jv_string_value(msg) : "<value too large>");
     }
     ret = JQ_ERROR_UNKNOWN;
     jv_free(input_pos);
@@ -268,7 +313,8 @@ static void stderr_cb(void *data, jv input) {
         stderr, dumpopts & JV_PRINT_ISATTY);
   } else {
     input = jv_dump_string(input, 0);
-    fprintf(stderr, "%s", jv_string_value(input));
+    fprintf(stderr, "%s", jv_is_valid(input) ?
+            jv_string_value(input) : "<value too large>");
   }
   jv_free(input);
 }
@@ -299,6 +345,7 @@ int main(int argc, char* argv[]) {
   int compiled = 0;
   int parser_flags = 0;
   int nfiles = 0;
+  int has_named_input = 0;
   int last_result = -1; /* -1 = no result, 0=null or false, 1=true */
   int badwrite;
   int options = 0;
@@ -365,6 +412,8 @@ int main(int argc, char* argv[]) {
       } else {
         jq_util_input_add_input(input_state, argv[i]);
         nfiles++;
+        if (strcmp(argv[i], "-") != 0)
+          has_named_input = 1;
       }
     } else if (!strcmp(argv[i], "--")) {
       args_done = 1;
@@ -429,6 +478,7 @@ int main(int argc, char* argv[]) {
           _setmode(fileno(stdin),  _O_BINARY);
           _setmode(fileno(stdout), _O_BINARY);
           _setmode(fileno(stderr), _O_BINARY);
+          _set_fmode(_O_BINARY);
 #endif
         } else if (isoption(&text, 0, "tab", is_short)) {
           dumpopts &= ~JV_PRINT_INDENT_FLAGS(7);
@@ -496,7 +546,9 @@ int main(int argc, char* argv[]) {
             jv data = jv_load_file(argv[i+2], raw);
             if (!jv_is_valid(data)) {
               data = jv_invalid_get_msg(data);
-              fprintf(stderr, "jq: Bad JSON in --%s %s %s: %s\n", which,
+              // The message from jv_load_file already says whether the file
+              // could not be read or what the parse error was.
+              fprintf(stderr, "jq: Failed to load --%s %s %s: %s\n", which,
                       argv[i+1], argv[i+2], jv_string_value(data));
               jv_free(data);
               ret = JQ_ERROR_SYSTEM;
@@ -573,6 +625,9 @@ int main(int argc, char* argv[]) {
   if (options & COLOR_OUTPUT) dumpopts |= JV_PRINT_COLOR;
   if (options & NO_COLOR_OUTPUT) dumpopts &= ~JV_PRINT_COLOR;
 
+  if ((dumpopts & JV_PRINT_COLOR) && signal(SIGINT, SIG_IGN) != SIG_IGN)
+    signal(SIGINT, sigint_handler);
+
   if (!jq_set_colors(getenv("JQ_COLORS")))
       fprintf(stderr, "Failed to set $JQ_COLORS\n");
 
@@ -584,13 +639,9 @@ int main(int argc, char* argv[]) {
   }
   jq_set_attr(jq, jv_string("JQ_LIBRARY_PATH"), lib_search_paths);
 
-  char *origin = strdup(argv[0]);
-  if (origin == NULL) {
-    fprintf(stderr, "jq: error: out of memory\n");
-    exit(1);
-  }
+  char *origin = jv_mem_strdup(argv[0]);
   jq_set_attr(jq, jv_string("JQ_ORIGIN"), jv_string(dirname(origin)));
-  free(origin);
+  jv_mem_free(origin);
 
   if (strchr(JQ_VERSION, '-') == NULL)
     jq_set_attr(jq, jv_string("VERSION_DIR"), jv_string(JQ_VERSION));
@@ -605,17 +656,19 @@ int main(int argc, char* argv[]) {
   if (!program) usage(2, 1);
 
   if (options & FROM_FILE) {
-    char *program_origin = strdup(program);
-    if (program_origin == NULL) {
-      perror("malloc");
-      exit(2);
+    if (!strcmp(program, "-") && !has_named_input && !(options & PROVIDE_NULL)) {
+      fprintf(stderr, "jq: specify an input file or use -n when reading the filter from stdin\n");
+      ret = JQ_ERROR_SYSTEM;
+      goto out;
     }
+    char *program_origin = jv_mem_strdup(program);
 
-    jv data = jv_load_file(program, 1);
+    jv data = load_program(program);
     if (!jv_is_valid(data)) {
       data = jv_invalid_get_msg(data);
-      fprintf(stderr, "jq: %s\n", jv_string_value(data));
-      free(program_origin);
+      if (jv_get_kind(data) == JV_KIND_STRING)
+        fprintf(stderr, "jq: %s\n", jv_string_value(data));
+      jv_mem_free(program_origin);
       jv_free(data);
       ret = JQ_ERROR_SYSTEM;
       goto out;
@@ -623,7 +676,7 @@ int main(int argc, char* argv[]) {
     int len = jv_string_length_bytes(jv_copy(data));
     if ((size_t)len != strlen(jv_string_value(data))) {
       fprintf(stderr, "jq: program file contains NUL bytes\n");
-      free(program_origin);
+      jv_mem_free(program_origin);
       jv_free(data);
       ret = JQ_ERROR_SYSTEM;
       goto out;
@@ -637,7 +690,7 @@ int main(int argc, char* argv[]) {
                                         jv_string("JQ_BUILD_CONFIGURATION"),
                                         jv_string(JQ_CONFIG)); /* named arguments */
     compiled = jq_compile_args(jq, jv_string_value(data), jv_copy(program_arguments));
-    free(program_origin);
+    jv_mem_free(program_origin);
     jv_free(data);
   } else {
     jq_set_attr(jq, jv_string("PROGRAM_ORIGIN"), jq_realpath(jv_string("."))); // XXX is this good?
@@ -684,13 +737,17 @@ int main(int argc, char* argv[]) {
     ret = process(jq, jv_null(), jq_flags, dumpopts, options);
   } else {
     jv value;
-    while (jq_util_input_errors(input_state) == 0 &&
-           (jv_is_valid((value = jq_util_input_next_input(input_state))) || jv_invalid_has_msg(jv_copy(value)))) {
+    // An input that cannot be opened or read is reported and skipped; the
+    // remaining inputs are still processed and the exit status is set below.
+    while (jv_is_valid((value = jq_util_input_next_input(input_state))) || jv_invalid_has_msg(jv_copy(value))) {
       if (jv_is_valid(value)) {
-        ret = process(jq, value, jq_flags, dumpopts, options);
-        if (ret <= 0 && ret != JQ_OK_NO_OUTPUT)
-          last_result = (ret != JQ_OK_NULL_KIND);
-        if (jq_halted(jq))
+        int status = process(jq, value, jq_flags, dumpopts, options);
+        if (status <= 0 && status != JQ_OK_NO_OUTPUT)
+          last_result = (status != JQ_OK_NULL_KIND);
+        // Keep an earlier error unless the program halted explicitly.
+        if (ret <= 0 || jq_halted(jq))
+          ret = status;
+        if (jq_halted(jq) || ferror(stdout))
           break;
         continue;
       }
