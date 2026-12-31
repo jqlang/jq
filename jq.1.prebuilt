@@ -220,7 +220,7 @@ Remaining arguments are positional JSON text arguments\. These are available to 
 \fB\-\-exit\-status\fR / \fB\-e\fR:
 .
 .IP
-Sets the exit status of jq to 0 if the last output value was neither \fBfalse\fR nor \fBnull\fR, 1 if the last output value was either \fBfalse\fR or \fBnull\fR, or 4 if no valid result was ever produced\. Normally jq exits with 2 if there was any usage problem or system error, 3 if there was a jq program compile error, or 0 if the jq program ran\.
+Sets the exit status of jq to 0 if the last output value was neither \fBfalse\fR nor \fBnull\fR, 1 if the last output value was either \fBfalse\fR or \fBnull\fR, or 4 if no valid result was ever produced\. Normally jq exits with 2 if there was any usage problem or system error, 3 if there was a jq program compile error, 5 if there was an uncaught runtime error or invalid JSON input, or 0 if the jq program ran without errors\.
 .
 .IP
 Another way to set the exit status is with the \fBhalt_error\fR builtin function\.
