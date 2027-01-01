@@ -133,7 +133,7 @@ Use a tab for each indentation level instead of two spaces\.
 \fB\-\-indent n\fR:
 .
 .IP
-Use the given number of spaces (no more than 7) for indentation\.
+Use the given number of spaces (between 0 and 7) for indentation, or \fB\-1\fR to use a tab per indentation level (like \fB\-\-tab\fR)\. Passing \fB0\fR keeps newlines with no leading spaces\.
 .
 .TP
 \fB\-\-unbuffered\fR:
