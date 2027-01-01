@@ -541,8 +541,10 @@ block gen_import_meta(block import, block metadata) {
   assert(block_is_single(import) && import.first->op == DEPS);
   assert(block_is_const(metadata) && block_const_kind(metadata) == JV_KIND_OBJECT);
   inst *i = import.first;
-  i->imm.constant = jv_object_merge(block_const(metadata), i->imm.constant);
+  jv meta = block_const(metadata);
   block_free(metadata);
+  meta = jv_object_delete(meta, jv_string("as"));
+  i->imm.constant = jv_object_merge(meta, i->imm.constant);
   return import;
 }
 

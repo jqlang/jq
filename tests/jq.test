@@ -2407,6 +2407,15 @@ include "c"; [a, c]
 null
 [0,"acmehbah"]
 
+# Ignore "as" in include metadata so it cannot abort or namespace the include
+include "a" {as: 123}; a
+null
+"a"
+
+include "a" {as: "bar"}; a
+null
+"a"
+
 import "data" as $e; import "data" as $d; [$d[].this,$e[].that,$d::d[].this,$e::e[].that]|join(";")
 null
 "is a test;is too;is a test;is too"
