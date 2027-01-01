@@ -75,6 +75,20 @@ null
 "ISgpPD4mJyIJ"
 "!()<>&'\"\t"
 
+# Report the first non-scalar field in a CSV or TSV row (#1207)
+try @csv catch .
+[{"name":"BC"}]
+"object ({\"name\":\"BC\"}) at index 0 is not valid in a csv row, expected a string, number, boolean or null"
+
+try @tsv catch .
+[null, "BC", [1, 2], {}]
+"array ([1,2]) at index 2 is not valid in a tsv row, expected a string, number, boolean or null"
+
+@csv, @tsv
+[null, false, 0, "BC"]
+",false,0,\"BC\""
+"\tfalse\t0\tBC"
+
 # regression test for #436
 @base64
 "foóbar\n"

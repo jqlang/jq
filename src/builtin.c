@@ -670,7 +670,8 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
   } else if (!strcmp(fmt_s, "csv") || !strcmp(fmt_s, "tsv")) {
     const char *quotes, *sep, *escapings;
     const char *msg;
-    if (!strcmp(fmt_s, "csv")) {
+    int is_csv = !strcmp(fmt_s, "csv");
+    if (is_csv) {
       msg = "cannot be csv-formatted, only array";
       quotes = "\"";
       sep = ",";
@@ -727,10 +728,15 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
         line = jv_string_append_str(line, quotes);
         break;
       }
-      default:
+      default: {
+        char errmsg[128];
+        snprintf(errmsg, sizeof(errmsg),
+                 "at index %d is not valid in a %s row, expected a string, number, boolean or null",
+                 i, is_csv ? "csv" : "tsv");
         jv_free(input);
         jv_free(line);
-        return type_error(x, "is not valid in a csv row");
+        return type_error(x, errmsg);
+      }
       }
       if (!jv_is_valid(line))
         break;
