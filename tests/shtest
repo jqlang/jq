@@ -275,6 +275,16 @@ cmp $d/out $d/expected
 printf ' \n\036"ok"\n' | $VALGRIND $Q $JQ -ces --seq '. == ["ok"]' > /dev/null 2> $d/out
 cmp $d/out /dev/null
 
+# With --stream, a top-level literal truncated by an RS or EOF is reported as
+# without it
+cat > $d/expected <<EOF
+jq: ignoring parse error: Potentially truncated top-level numeric value at line 1, column 3
+jq: ignoring parse error: Truncated value at line 2, column 6
+jq: ignoring parse error: Potentially truncated top-level numeric value at EOF at line 2, column 13
+EOF
+printf '\0361\0362\n\036true\036null \0363' | $VALGRIND $Q $JQ -ces --seq --stream '. == [[[],2],[[],null]]' > /dev/null 2> $d/out
+cmp $d/out $d/expected
+
 # A syntax error skips the rest of the text, up to the next RS
 cat > $d/expected <<EOF
 jq: ignoring parse error: Invalid numeric literal at line 1, column 8 (need RS to resync)
