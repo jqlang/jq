@@ -253,9 +253,7 @@ static jv default_search(jq_state *jq, jv value) {
 }
 
 // XXX Split this into a util that takes a callback, and then...
-static int process_dependencies(jq_state *jq, jv jq_origin, jv lib_origin, block *src_block, struct lib_loading_state *lib_state) {
-  jv deps = block_take_imports(src_block);
-  block bk = *src_block;
+static int process_dependencies(jq_state *jq, jv jq_origin, jv lib_origin, jv deps, block bk, struct lib_loading_state *lib_state) {
   int nerrors = 0;
 
   // XXX This is a backward jv_array_foreach because bindings go in reverse
@@ -383,12 +381,15 @@ static int load_library(jq_state *jq, jv lib_path, int is_data, int raw, int opt
       struct loading_lib loading = { jv_string_value(lib_path), lib_state->loading };
       lib_state->loading = &loading;
       char *lib_origin = jv_mem_strdup(jv_string_value(lib_path));
+      jv deps = block_take_imports(&program);
+      // Bind the library's own functions first, so that they take precedence
+      // over functions of the same name in the libraries it includes.
+      program = block_bind_self(program, OP_IS_CALL_PSEUDO);
       nerrors += process_dependencies(jq, jq_get_jq_origin(jq),
                                       jv_string(dirname(lib_origin)),
-                                      &program, lib_state);
+                                      deps, program, lib_state);
       jv_mem_free(lib_origin);
       lib_state->loading = loading.next;
-      program = block_bind_self(program, OP_IS_CALL_PSEUDO);
       // Register the library only once its dependencies have been processed,
       // to keep lib_state->entries in dependency order.  Register it even when
       // its dependencies failed, so that other importers reuse this entry
@@ -459,7 +460,8 @@ int load_program(jq_state *jq, struct locfile* src, block *out_block) {
     jv_free(home);
   }
 
-  nerrors = process_dependencies(jq, jq_get_jq_origin(jq), jq_get_prog_origin(jq), &program, &lib_state);
+  jv deps = block_take_imports(&program);
+  nerrors = process_dependencies(jq, jq_get_jq_origin(jq), jq_get_prog_origin(jq), deps, program, &lib_state);
   block libs = gen_noop();
   for (uint64_t i = 0; i < lib_state.ct; ++i) {
     jv_mem_free(lib_state.entries[i].name);
