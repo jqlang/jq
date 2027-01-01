@@ -290,7 +290,8 @@ sections:
         either `false` or `null`, or 4 if no valid result was ever
         produced.  Normally jq exits with 2 if there was any usage
         problem or system error, 3 if there was a jq program compile
-        error, or 0 if the jq program ran.
+        error, 5 if there was an uncaught runtime error or invalid JSON
+        input, or 0 if the jq program ran without errors.
 
         Another way to set the exit status is with the `halt_error`
         builtin function.
