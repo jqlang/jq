@@ -229,7 +229,7 @@ Another way to set the exit status is with the \fBhalt_error\fR builtin function
 \fB\-\-binary\fR / \fB\-b\fR:
 .
 .IP
-Windows users using WSL, MSYS2, or Cygwin, should use this option when using a native jq\.exe, otherwise jq will turn newlines (LFs) into carriage\-return\-then\-newline (CRLF)\.
+On Windows, jq reads and writes in text mode by default, so CRLF is read as LF and LF is written as CRLF, including newlines inside raw string output\. Use this option to read and write bytes unchanged, for example when piping a native jq\.exe in WSL, MSYS2, or Cygwin\. This option has no effect on other platforms\.
 .
 .TP
 \fB\-\-version\fR / \fB\-V\fR:
