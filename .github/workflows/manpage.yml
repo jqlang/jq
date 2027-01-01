@@ -34,7 +34,7 @@ jobs:
         run: pipenv sync
         working-directory: docs
       - name: Validate manual schema
-        run: pipenv run python3 validate_manual_schema.py content/manual/**/*.yml
+        run: pipenv run python3 validate_manual_schema.py content/manual/*/*.yml
         working-directory: docs
       - name: Configure
         run: |
