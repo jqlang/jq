@@ -296,6 +296,8 @@ void jq_util_input_free(jq_util_input_state **state) {
 
   if (old_state->parser != NULL)
     jv_parser_free(old_state->parser);
+  if (old_state->current_input != NULL && old_state->current_input != stdin)
+    fclose(old_state->current_input);
   for (int i = 0; i < old_state->nfiles; i++)
     free(old_state->files[i]);
   free(old_state->files);
