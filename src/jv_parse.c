@@ -131,10 +131,23 @@ static pfunc value(struct jv_parser* p, jv val) {
       jv_free(val);
       return "Expected separator between values";
     }
-    if (p->stacklen > 0)
+    if (p->stacklen > 0) {
+      // The path ends in null while an object waits for a key
+      int is_key = p->last_seen == JV_LAST_OPEN_OBJECT;
+      if (p->last_seen == JV_LAST_COMMA) {
+        jv last = jv_array_get(jv_copy(p->path), p->stacklen - 1);
+        is_key = jv_get_kind(last) == JV_KIND_NULL;
+        jv_free(last);
+      }
       p->last_seen = JV_LAST_VALUE;
-    else
+      if (!is_key) {
+        // Output it now, while the input is still on its line
+        p->output = JV_ARRAY(jv_copy(p->path), val);
+        return 0;
+      }
+    } else {
       p->last_seen = JV_LAST_NONE;
+    }
   } else {
     if (jv_is_valid(p->next)) {
       jv_free(val);
@@ -313,17 +326,9 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
     if (k == JV_KIND_NUMBER) {
       int idx = jv_number_value(last);
 
-      if (jv_is_valid(p->next)) {
-        p->output = JV_ARRAY(jv_copy(p->path), p->next);
-        p->next = jv_invalid();
-      }
       p->path = jv_array_set(p->path, p->stacklen - 1, jv_number(idx + 1));
       p->last_seen = JV_LAST_COMMA;
     } else if (k == JV_KIND_STRING) {
-      if (jv_is_valid(p->next)) {
-        p->output = JV_ARRAY(jv_copy(p->path), p->next);
-        p->next = jv_invalid();
-      }
       p->path = jv_array_set(p->path, p->stacklen - 1, jv_null()); // ready for another key:value pair
       p->last_seen = JV_LAST_COMMA;
     } else {
@@ -350,12 +355,8 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
 
     if (k != JV_KIND_NUMBER)
       return "Unmatched ']' in the middle of an object";
-    if (jv_is_valid(p->next)) {
-      p->output = JV_ARRAY(jv_copy(p->path), p->next, jv_true());
-      p->next = jv_invalid();
-    } else if (p->last_seen != JV_LAST_OPEN_ARRAY) {
+    if (p->last_seen != JV_LAST_OPEN_ARRAY)
       p->output = JV_ARRAY(jv_copy(p->path));
-    }
 
     p->path = jv_array_slice(p->path, 0, --(p->stacklen)); // pop
     //assert(!jv_is_valid(p->next));
@@ -386,10 +387,8 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
       return "Unmatched '}' in the middle of an array";
 
     if (jv_is_valid(p->next)) {
-      if (k != JV_KIND_STRING)
-        return "Objects must consist of key:value pairs";
-      p->output = JV_ARRAY(jv_copy(p->path), p->next, jv_true());
-      p->next = jv_invalid();
+      // Looks like {"a"} or {"a":1,"b"}
+      return "Objects must consist of key:value pairs";
     } else {
       // Perhaps {"a":[]}
       if (p->last_seen == JV_LAST_COLON)
@@ -607,16 +606,8 @@ static int stream_check_done(struct jv_parser* p, jv* out) {
     p->next = jv_invalid();
     return 1;
   } else if (jv_is_valid(p->output)) {
-    if (jv_array_length(jv_copy(p->output)) > 2) {
-      // At end of an array or object, necessitating one more output by
-      // which to indicate this
-      *out = jv_array_slice(jv_copy(p->output), 0, 2);
-      p->output = jv_array_slice(p->output, 0, 1);      // arrange one more output
-    } else {
-      // No further processing needed
-      *out = p->output;
-      p->output = jv_invalid();
-    }
+    *out = p->output;
+    p->output = jv_invalid();
     return 1;
   } else {
     return 0;
@@ -700,6 +691,9 @@ static pfunc scan(struct jv_parser* p, char ch, jv* out) {
       break;
     case STRUCTURE:
       TRY(token(p, ch));
+      // ch ended a literal that is already in *out; leave the output of ch
+      // itself for the next call
+      if (answer == OK) return OK;
       break;
     case INVALID:
       return "Invalid character";

@@ -659,6 +659,7 @@ printf '[] [1] {} {"a":[]}\n' | $VALGRIND $Q $JQ -c --stream . > $d/out
 cmp $d/out $d/expected
 # Verify --stream-errors reports the path and column for a misplaced colon
 cat > $d/expected <<'EOF'
+[["a"],"b"]
 ["':' not as part of an object at line 1, column 10",["a"]]
 ["Unmatched '}' at the top-level at line 1, column 13",[]]
 EOF
@@ -800,6 +801,23 @@ if printf '1\n2' | $VALGRIND $Q $JQ .a > /dev/null 2> $d/out; then
   exit 1
 fi
 cmp $d/out $d/expected
+
+# --stream reports the line of the value, not of the comma or bracket after it
+printf '[\n  1\n  ,\n  {"a": "x"\n\n  },\n  true\n]\n' > $d/input
+cat > $d/expected <<'EOF'
+[2,[[0],1]]
+[4,[[1,"a"],"x"]]
+[6,[[1,"a"]]]
+[7,[[2],true]]
+[8,[[2]]]
+EOF
+$VALGRIND $Q $JQ -c --stream '[input_line_number, .]' $d/input > $d/out
+cmp $d/out $d/expected
+# and the file of the value, if the bracket is in the next one
+printf '[1' > $d/input1
+printf '\n]\n' > $d/input2
+$VALGRIND $Q $JQ -ne --stream --arg a $d/input1 --arg b $d/input2 '
+  [inputs | [input_filename, input_line_number]] == [[$a, 1], [$b, 2]]' $d/input1 $d/input2
 
 ## Fuzz parser
 
