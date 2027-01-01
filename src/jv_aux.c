@@ -297,7 +297,7 @@ static jv jv_dels(jv t, jv keys, int *marked) {
         double index = jv_number_get_value_and_consume(key);
         if (isnan(index) || index < INT_MIN || index > INT_MAX)
           continue;
-        start = index < 0 ? length + (int)index : (int)index;
+        start = (int)index < 0 ? length + (int)index : (int)index;
         if (start < 0 || start >= length) continue;
         end = start + 1;
       } else if (jv_get_kind(key) == JV_KIND_OBJECT) {
