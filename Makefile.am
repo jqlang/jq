@@ -5,7 +5,7 @@ LIBJQ_INCS = src/builtin.h src/bytecode.h src/compile.h                 \
         src/exec_stack.h src/jq_parser.h src/jv_alloc.h src/jv_dtoa.h   \
         src/jv_unicode.h src/jv_utf8_tables.h src/lexer.l src/libm.h    \
         src/linker.h src/locfile.h src/opcode_list.h src/parser.y       \
-        src/util.h src/iso8601.h                                        \
+        src/util.h src/iso8601.h src/builtin_blocks.inc                 \
         src/jv_dtoa_tsd.h src/jv_thread.h src/jv_private.h              \
         vendor/decNumber/decContext.h vendor/decNumber/decNumber.h      \
         vendor/decNumber/decNumberLocal.h
@@ -35,12 +35,12 @@ ACLOCAL_AMFLAGS = -I config/m4
 # header file creation so we'll use good old make
 if MAINTAINER_MODE
 BUILT_SOURCES = src/lexer.h src/lexer.c src/parser.h src/parser.c \
-                src/builtin.inc src/config_opts.inc src/version.h
+                src/config_opts.inc src/version.h
 src/lexer.c: src/lexer.l
 	$(AM_V_LEX) flex -o src/lexer.c --header-file=src/lexer.h $<
 src/lexer.h: src/lexer.c
 else
-BUILT_SOURCES = src/builtin.inc src/config_opts.inc src/version.h
+BUILT_SOURCES = src/config_opts.inc src/version.h
 .y.c:
 	$(AM_V_YACC) [ "$(<D)" = "$(@D)" ] || cp $(<D)/$(@F) $@
 	$(AM_V_YACC) [ "$(<D)" = "$(@D)" ] || cp $(<D)/$(*F).h $*.h
@@ -119,17 +119,20 @@ src/config_opts.inc:
 	fi | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/"/' -e 's/^/#define JQ_CONFIG /' > $@
 src/main.c: src/version.h src/config_opts.inc
 
-src/builtin.inc: $(srcdir)/src/builtin.jq
-	mkdir -p src
-	$(AM_V_GEN) od -v -A n -t o1 -- $< | \
-	sed -e 's/$$/ /' \
-	    -e 's/\([0123456789]\) /\1, /g' \
-	    -e 's/ $$//' \
-	    -e 's/ 0/  0/g' \
-	    -e 's/ \([123456789]\)/ 0\1/g' > $@
-src/builtin.o: src/builtin.inc
+# src/builtin_blocks.inc holds the jq-coded builtins pre-parsed from
+# src/builtin.jq. Run `make update-builtin-blocks` after editing builtin.jq;
+# tests/builtintest fails when the file is stale.
+builtin_gen_SOURCES = src/builtin_gen.c ${LIBJQ_SRC}
+builtin_gen_CPPFLAGS = $(AM_CPPFLAGS) -DBUILTIN_GEN
+builtin_gen_LDADD = -lm
+if WIN32
+builtin_gen_LDADD += -lshlwapi
+endif
+update-builtin-blocks: builtin_gen$(EXEEXT)
+	./builtin_gen$(EXEEXT) < $(srcdir)/src/builtin.jq > $(srcdir)/src/builtin_blocks.inc
+.PHONY: update-builtin-blocks
 
-CLEANFILES = src/version.h .remake-version-h src/builtin.inc src/config_opts.inc
+CLEANFILES = src/version.h .remake-version-h src/config_opts.inc
 
 bin_PROGRAMS = jq
 jq_SOURCES = src/main.c
@@ -150,12 +153,14 @@ endif
 
 ### Tests (make check)
 
-TESTS = tests/mantest tests/jqtest tests/shtest tests/utf8test tests/base64test tests/uritest
+TESTS = tests/mantest tests/jqtest tests/shtest tests/utf8test tests/base64test tests/uritest \
+        tests/builtintest
+check_PROGRAMS = builtin_gen
 if !WIN32
 TESTS += tests/optionaltest
 endif
 
-AM_TESTS_ENVIRONMENT = JQ=$(abs_builddir)/jq
+AM_TESTS_ENVIRONMENT = JQ=$(abs_builddir)/jq BUILTIN_GEN=$(abs_builddir)/builtin_gen$(EXEEXT)
 if ENABLE_VALGRIND
 AM_TESTS_ENVIRONMENT += ENABLE_VALGRIND=1
 endif
@@ -219,6 +224,7 @@ CLEANFILES += jq.1
 if BUILD_ONIGURUMA
 libjq_la_LIBADD += vendor/oniguruma/src/.libs/libonig.la
 jq_LDADD += vendor/oniguruma/src/.libs/libonig.la
+builtin_gen_LDADD += vendor/oniguruma/src/.libs/libonig.la
 SUBDIRS = vendor/oniguruma
 endif
 
