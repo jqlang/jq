@@ -2421,6 +2421,11 @@ include "a" {as: "bar"}; a
 null
 "a"
 
+# Skip $ORIGIN/ search paths when JQ_ORIGIN is not set
+import "nonexistent" as x {search: "$ORIGIN/lib", optional: true}; 1
+null
+1
+
 import "data" as $e; import "data" as $d; [$d[].this,$e[].that,$d::d[].this,$e::e[].that]|join(";")
 null
 "is a test;is too;is a test;is too"
@@ -2493,6 +2498,10 @@ include "\ "; 0
 jq: error: Invalid escape at line 1, column 4 (while parsing '"\ "') at <top-level>, line 1, column 10:
     include "\ "; 0
              ^^
+
+%%FAIL
+import "nonexistent" as x {search: "$ORIGIN/lib"}; .
+jq: error: module not found: nonexistent
 
 %%FAIL
 include "\(a)"; 0
