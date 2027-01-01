@@ -1757,6 +1757,36 @@ static jv f_strptime(jq_state *jq, jv a, jv b) {
     return ret_error2(a, b, jv_string_fmt("date \"%s\" does not match format \"%s\"", input, fmt));
   }
   jv_free(b);
+#if defined(HAVE_TIMEGM) && (defined(HAVE_TM_TM_GMT_OFF) || defined(HAVE_TM___TM_GMT_OFF))
+  // jq's broken-down time has no offset field. Normalize the time returned
+  // by libc, which may already have converted the input to local time.
+#ifdef HAVE_TM_TM_GMT_OFF
+  long offset = tm.tm_gmtoff;
+#else
+  long offset = tm.__tm_gmtoff;
+#endif
+  if (offset != 0) {
+    long seconds = tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec - offset;
+    if (seconds >= 0 && seconds < 86400) {
+      tm.tm_hour = seconds / 3600;
+      tm.tm_min = seconds / 60 % 60;
+      tm.tm_sec = seconds % 60;
+    } else {
+#ifdef __APPLE__
+      // A time without a date defaults to 1900-01-01 and can shift into
+      // 1899, before the range of timegm() on macOS.
+      int shift = tm.tm_year <= 0 ? 400 : 0;
+      tm.tm_year += shift;
+#endif
+      tm.tm_sec -= offset;
+      if (my_mktime(&tm) == (time_t)-1 && tm.tm_wday == -1)
+        return ret_error(a, jv_string("invalid gmtime representation"));
+#ifdef __APPLE__
+      tm.tm_year -= shift;
+#endif
+    }
+  }
+#endif
   /*
    * This is OS X or some *BSD whose strptime() is just not that
    * helpful!
