@@ -2764,6 +2764,10 @@ true
 null
 true
 
+(.[3] | isinfinite) and (.[:3] | tojson == if have_decnum then "[1E+1,0.000001,1E-7]" else "[10,1e-06,1e-07]" end)
+[1e1,1e-6,1e-7,1e1000000000]
+true
+
 # Unary negation keeps the sign of zero
 [-0, -(-0), (.[] | -.)] | map(tojson)
 [0, -0]

@@ -595,6 +595,44 @@ static jv jvp_literal_number_new(const char * literal) {
   return r;
 }
 
+// In plain notation, write the coefficient three digits at a time.
+// Leave special values and scientific notation to decNumber.
+static void jvp_number_to_string(const decNumber *n, char *out) {
+#if DECDPUN == 3
+  // decNumber uses plain notation through 0.000001 (adjusted exponent -6).
+  if (decNumberIsFinite(n) && n->exponent <= 0 && n->digits + n->exponent >= -5) {
+    if (decNumberIsNegative(n))
+      *out++ = '-';
+    int digits = n->digits;
+    int point = digits + n->exponent;
+    if (point <= 0) {
+      *out++ = '0';
+      *out++ = '.';
+      memset(out, '0', -point);
+      out -= point;
+    }
+
+    // Each unit holds three digits, least significant unit first.
+    const decNumberUnit *unit = n->lsu;
+    char *p = out + digits;
+    while (p > out) {
+      unsigned v = *unit++;
+      for (int i = 0; i < 3 && p > out; i++, v /= 10)
+        *--p = '0' + v % 10;
+    }
+
+    if (point > 0 && point < digits) {
+      memmove(out + point + 1, out + point, digits - point);
+      out[point] = '.';
+      digits++;
+    }
+    out[digits] = '\0';
+    return;
+  }
+#endif
+  decNumberToString(n, out);
+}
+
 static double jvp_literal_number_to_double(jv j) {
   assert(JVP_HAS_FLAGS(j, JVP_FLAGS_NUMBER_LITERAL));
   decNumber *p_dec_number = jvp_dec_number_ptr(j);
@@ -604,7 +642,7 @@ static double jvp_literal_number_to_double(jv j) {
 
   // Pass every digit to strtod: rounding to 17 significant digits first
   // can land on a halfway point between two doubles and round the wrong way.
-  decNumberToString(p_dec_number, literal);
+  jvp_number_to_string(p_dec_number, literal);
 
   char *end;
   double d = jvp_strtod(tsd_dtoa_context_get(), literal, &end);
@@ -638,7 +676,7 @@ static const char* jvp_literal_number_literal(jv n) {
     // Preserve the actual precision as we have parsed it
     // don't do decNumberTrim(pdec);
 
-    decNumberToString(pdec, plit->literal_data);
+    jvp_number_to_string(pdec, plit->literal_data);
   }
 
   return plit->literal_data;
