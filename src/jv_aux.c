@@ -573,14 +573,7 @@ jv jv_delpaths(jv object, jv paths) {
 
 
 static int string_cmp(const void* pa, const void* pb){
-  const jv* a = pa;
-  const jv* b = pb;
-  int lena = jv_string_length_bytes(jv_copy(*a));
-  int lenb = jv_string_length_bytes(jv_copy(*b));
-  int minlen = lena < lenb ? lena : lenb;
-  int r = memcmp(jv_string_value(*a), jv_string_value(*b), minlen);
-  if (r == 0) r = lena - lenb;
-  return r;
+  return jvp_string_cmp(*(const jv*)pa, *(const jv*)pb);
 }
 
 jv jv_keys_unsorted(jv x) {
@@ -629,7 +622,7 @@ jv jv_keys(jv x) {
   }
 }
 
-static int jvp_cmp(jv a, jv b, int depth) {
+int jvp_cmp(jv a, jv b, int depth) {
   if (depth > MAX_CMP_DEPTH) {
     jv_free(a);
     jv_free(b);
@@ -664,7 +657,7 @@ static int jvp_cmp(jv a, jv b, int depth) {
   }
 
   case JV_KIND_STRING: {
-    r = string_cmp(&a, &b);
+    r = jvp_string_cmp(a, b);
     break;
   }
 
@@ -689,19 +682,7 @@ static int jvp_cmp(jv a, jv b, int depth) {
   }
 
   case JV_KIND_OBJECT: {
-    jv keys_a = jv_keys(jv_copy(a));
-    jv keys_b = jv_keys(jv_copy(b));
-    r = jvp_cmp(jv_copy(keys_a), keys_b, depth + 1);
-    if (r == 0) {
-      jv_array_foreach(keys_a, i, key) {
-        jv xa = jv_object_get(jv_copy(a), jv_copy(key));
-        jv xb = jv_object_get(jv_copy(b), key);
-        r = jvp_cmp(xa, xb, depth + 1);
-        if (r != 0)
-          break;
-      }
-    }
-    jv_free(keys_a);
+    r = jvp_object_cmp(a, b, depth + 1);
     break;
   }
   }

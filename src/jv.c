@@ -47,6 +47,7 @@
 
 #include "jv_alloc.h"
 #include "jv.h"
+#include "jv_private.h"
 #include "jv_unicode.h"
 #include "util.h"
 
@@ -1244,6 +1245,17 @@ static uint32_t rotl32 (uint32_t x, int8_t r){
   return (x << r) | (x >> (32 - r));
 }
 
+int jvp_string_cmp(jv a, jv b) {
+  assert(JVP_HAS_KIND(a, JV_KIND_STRING));
+  assert(JVP_HAS_KIND(b, JV_KIND_STRING));
+  jvp_string* stra = jvp_string_ptr(a);
+  jvp_string* strb = jvp_string_ptr(b);
+  int lena = jvp_string_length(stra);
+  int lenb = jvp_string_length(strb);
+  int r = memcmp(stra->data, strb->data, lena < lenb ? lena : lenb);
+  return r ? r : lena - lenb;
+}
+
 static uint32_t jvp_string_hash(jv jstr) {
   jvp_string* str = jvp_string_ptr(jstr);
   if (str->length_hashed & 1)
@@ -1838,6 +1850,80 @@ static int jvp_object_equal(jv o1, jv o2, int depth) {
     len1++;
   }
   return len1 == len2;
+}
+
+// Returns the slot with the smallest key of a that b does not have, if any
+static struct object_slot* jvp_object_min_missing(jv a, jv b) {
+  struct object_slot* min = 0;
+  for (int i=0; i<jvp_object_size(a); i++) {
+    struct object_slot* slot = jvp_object_get_slot(a, i);
+    if (jv_get_kind(slot->string) == JV_KIND_NULL) continue;
+    if (!jvp_object_read(b, slot->string) &&
+        (!min || jvp_string_cmp(slot->string, min->string) < 0))
+      min = slot;
+  }
+  return min;
+}
+
+static int jvp_object_has_greater_key(jv o, jv key) {
+  for (int i=0; i<jvp_object_size(o); i++) {
+    struct object_slot* slot = jvp_object_get_slot(o, i);
+    if (jv_get_kind(slot->string) == JV_KIND_NULL) continue;
+    if (jvp_string_cmp(slot->string, key) > 0) return 1;
+  }
+  return 0;
+}
+
+// Moves the slot at i down to its place in a heap with the smallest key on top
+static void jvp_slot_heap_sift(struct object_slot** heap, int n, int i) {
+  struct object_slot* slot = heap[i];
+  for (int child; (child = 2 * i + 1) < n; i = child) {
+    if (child + 1 < n && jvp_string_cmp(heap[child + 1]->string, heap[child]->string) < 0)
+      child++;
+    if (jvp_string_cmp(slot->string, heap[child]->string) <= 0) break;
+    heap[i] = heap[child];
+  }
+  heap[i] = slot;
+}
+
+// Orders objects by their sorted keys, compared like arrays, and then by the
+// values in the order of the keys. The first few keys usually decide, so the
+// keys are taken from a heap instead of sorting all of them. Values after the
+// deciding key can be large and are not compared.
+int jvp_object_cmp(jv a, jv b, int depth) {
+  struct object_slot* only_a = jvp_object_min_missing(a, b);
+  int len = jvp_object_length(a);
+  struct object_slot* only_b = only_a || jvp_object_length(b) != len ?
+    jvp_object_min_missing(b, a) : 0;
+
+  // At the smallest key that only one object has, the other object either
+  // has a greater key or no more keys.
+  if (only_a && (!only_b || jvp_string_cmp(only_a->string, only_b->string) < 0))
+    return jvp_object_has_greater_key(b, only_a->string) ? -1 : 1;
+  if (only_b)
+    return jvp_object_has_greater_key(a, only_b->string) ? 1 : -1;
+  if (len == 0)
+    return 0;
+
+  struct object_slot** heap = jv_mem_calloc(len, sizeof(struct object_slot*));
+  int n = 0;
+  for (int i=0; i<jvp_object_size(a); i++) {
+    struct object_slot* slot = jvp_object_get_slot(a, i);
+    if (jv_get_kind(slot->string) != JV_KIND_NULL) heap[n++] = slot;
+  }
+  for (int i=n/2-1; i>=0; i--)
+    jvp_slot_heap_sift(heap, n, i);
+
+  int r;
+  while (1) {
+    struct object_slot* slot = heap[0];
+    r = jvp_cmp(jv_copy(slot->value), jv_copy(*jvp_object_read(b, slot->string)), depth);
+    if (r != 0 || --n == 0) break;
+    heap[0] = heap[n];
+    jvp_slot_heap_sift(heap, n, 0);
+  }
+  jv_mem_free(heap);
+  return r;
 }
 
 static int jvp_object_contains(jv a, jv b, int depth) {
