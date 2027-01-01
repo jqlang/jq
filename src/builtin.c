@@ -1287,7 +1287,7 @@ static jv minmax_by(jv values, jv keys, int is_min) {
       jv_free(ret);
       return jv_invalid_with_msg(jv_string("Comparison too deep"));
     }
-    if ((cmp < 0) == (is_min == 1)) {
+    if (is_min ? cmp < 0 : cmp > 0) {
       jv_free(retkey);
       retkey = item;
       jv_free(ret);
