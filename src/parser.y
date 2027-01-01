@@ -263,10 +263,10 @@ static block gen_update(block object, block val, int optype) {
   return BLOCK(gen_op_simple(DUP),
                val,
                tmp,
-               gen_call("_modify", BLOCK(gen_lambda(object),
-                                         gen_lambda(gen_binop(gen_noop(),
-                                                              gen_op_bound(LOADV, tmp),
-                                                              optype)))));
+               gen_call("_arith_update", BLOCK(gen_lambda(object),
+                                               gen_lambda(gen_binop(gen_noop(),
+                                                                    gen_op_bound(LOADV, tmp),
+                                                                    optype)))));
 }
 
 static block gen_loc_object(location *loc, struct locfile *locations) {

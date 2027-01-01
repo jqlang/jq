@@ -684,14 +684,17 @@ jv jq_next(jq_state *jq) {
       jv path = jq->path;
       jq->path = stack_pop(jq);
 
+      // Restore these before saving the fork point. Otherwise it keeps a
+      // reference to the value at this path, and updating that value copies it.
+      jq->subexp_nest = old_subexp_nest;
+      jv_free(jq->value_at_path);
+      jq->value_at_path = old_value_at_path;
+
       struct stack_pos spos = stack_get_pos(jq);
       stack_push(jq, jv_copy(path));
       stack_save(jq, pc - 1, spos);
 
       stack_push(jq, path);
-      jq->subexp_nest = old_subexp_nest;
-      jv_free(jq->value_at_path);
-      jq->value_at_path = old_value_at_path;
       break;
     }
 
