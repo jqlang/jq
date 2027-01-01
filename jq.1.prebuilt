@@ -88,13 +88,13 @@ By default, jq pretty\-prints JSON output\. With this option, jq prints each out
 \fB\-\-raw\-output\fR / \fB\-r\fR:
 .
 .IP
-With this option, if the filter\'s result is a string then it will be written directly to standard output rather than being formatted as a JSON string with quotes\. This can be useful for making jq filters talk to non\-JSON\-based systems\. On Windows, newline bytes in the string can be translated unless \fB\-\-binary\fR is used; see \fB\-\-binary\fR\.
+With this option, if the filter\'s result is a string then it will be written directly to standard output rather than being formatted as a JSON string with quotes\. This can be useful for making jq filters talk to non\-JSON\-based systems\.
 .
 .TP
 \fB\-\-raw\-output0\fR:
 .
 .IP
-Like \fB\-r\fR but jq will print NUL instead of newline after each output\. This can be useful when the values being output can contain newlines\. When the output value contains NUL, jq exits with non\-zero code\. On Windows, the NUL separator is not translated, but newlines inside the output value are unless \fB\-\-binary\fR is used\.
+Like \fB\-r\fR but jq will print NUL instead of newline after each output\. This can be useful when the values being output can contain newlines\. When the output value contains NUL, jq exits with non\-zero code\.
 .
 .TP
 \fB\-\-join\-output\fR / \fB\-j\fR:
@@ -229,7 +229,7 @@ Another way to set the exit status is with the \fBhalt_error\fR builtin function
 \fB\-\-binary\fR / \fB\-b\fR:
 .
 .IP
-Windows users using WSL, MSYS2, or Cygwin should use this option when using a native jq\.exe if exact input or output bytes matter\. Without it, Windows text mode translates CRLF to LF when reading and LF to CRLF when writing\. The output translation applies both to newlines inside strings written in raw output modes and to the newline jq writes after each output value\.
+On Windows, jq reads and writes in text mode by default, so CRLF is read as LF and LF is written as CRLF, including newlines inside raw string output\. Use this option to read and write bytes unchanged, for example when piping a native jq\.exe in WSL, MSYS2, or Cygwin\. This option has no effect on other platforms\.
 .
 .TP
 \fB\-\-version\fR / \fB\-V\fR:

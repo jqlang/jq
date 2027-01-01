@@ -141,17 +141,13 @@ sections:
         With this option, if the filter's result is a string then it
         will be written directly to standard output rather than being
         formatted as a JSON string with quotes. This can be useful for
-        making jq filters talk to non-JSON-based systems. On Windows,
-        newline bytes in the string can be translated unless `--binary`
-        is used; see `--binary`.
+        making jq filters talk to non-JSON-based systems.
 
       * `--raw-output0`:
 
         Like `-r` but jq will print NUL instead of newline after each output.
         This can be useful when the values being output can contain newlines.
         When the output value contains NUL, jq exits with non-zero code.
-        On Windows, the NUL separator is not translated, but newlines
-        inside the output value are unless `--binary` is used.
 
       * `--join-output` / `-j`:
 
@@ -297,12 +293,11 @@ sections:
 
       * `--binary` / `-b`:
 
-        Windows users using WSL, MSYS2, or Cygwin should use this option
-        when using a native jq.exe if exact input or output bytes matter.
-        Without it, Windows text mode translates CRLF to LF when reading
-        and LF to CRLF when writing. The output translation applies both
-        to newlines inside strings written in raw output modes and to
-        the newline jq writes after each output value.
+        On Windows, jq reads and writes in text mode by default, so CRLF
+        is read as LF and LF is written as CRLF, including newlines
+        inside raw string output. Use this option to read and write
+        bytes unchanged, for example when piping a native jq.exe in WSL,
+        MSYS2, or Cygwin. This option has no effect on other platforms.
 
       * `--version` / `-V`:
 
