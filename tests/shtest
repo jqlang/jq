@@ -990,6 +990,15 @@ if [ "$($VALGRIND $Q $JQ -n '"x\u0000y\u0000z" | halt_error(1)' 2>&1 | tr '\0' '
     echo "jq halt_error(1) had unexpected output" 1>&2
     exit 1
 fi
+# The message of an uncaught error is not cut off at a NUL either
+if [ "$($VALGRIND $Q $JQ -n '"x\u0000y\u0000z" | error' 2>&1 | tr '\0' '.')" != "jq: error (at <unknown>): x.y.z" ]; then
+    echo "jq error with NUL in the message had unexpected output" 1>&2
+    exit 1
+fi
+if [ "$(echo 1 | $VALGRIND $Q $JQ 'error("x\u0000y")' 2>&1 | tr '\0' '.')" != "jq: error (at <stdin>:1): x.y" ]; then
+    echo "jq error with NUL in the message and an input position had unexpected output" 1>&2
+    exit 1
+fi
 if [ "$($VALGRIND $Q $JQ -n '{"a":"xyz"} | halt_error(1)' 2>&1 || echo "z")" != '{"a":"xyz"}z' ]; then
     echo "jq halt_error(1) had unexpected output" 1>&2
     exit 1
