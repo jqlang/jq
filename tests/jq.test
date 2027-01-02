@@ -115,7 +115,12 @@ map(tojson)
 ["abcdefg\"", "abcdefgh\\", "abcdefghi\u0001j", "abcdefghijklmno\u007f", "abcdefgh\té", "abcdefghijklmnop\n"]
 ["\"abcdefg\\\"\"","\"abcdefgh\\\\\"","\"abcdefghi\\u0001j\"","\"abcdefghijklmno\\u007f\"","\"abcdefgh\\té\"","\"abcdefghijklmnop\\n\""]
 
-[range(18) as $i | ("\"", "\\", "\u0001", "\u007f", "é", "😀") as $c | "abcdefghijklmnopq"[:$i] + $c + "abcdefghijklmnopq"[$i:] | (tojson | fromjson) == .] | all
+# C1 control characters are escaped like the ASCII ones, their neighbours are not
+map(tojson)
+["\u007f", "a\u0080b", "\u009b31m", "\u009f", "\u00a0", "\u00c2", "\u0100", "~"]
+["\"\\u007f\"","\"a\\u0080b\"","\"\\u009b31m\"","\"\\u009f\"","\"\u00a0\"","\"\u00c2\"","\"\u0100\"","\"~\""]
+
+[range(18) as $i | ("\"", "\\", "\u0001", "\u007f", "\u009b", "é", "😀") as $c | "abcdefghijklmnopq"[:$i] + $c + "abcdefghijklmnopq"[$i:] | (tojson | fromjson) == .] | all
 null
 true
 
