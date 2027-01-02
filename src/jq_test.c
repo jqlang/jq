@@ -7,6 +7,7 @@
 #include <pthread.h>
 #endif
 #include "jv.h"
+#include "jv_unicode.h"
 #include "jq.h"
 
 static void jv_test(void);
@@ -801,6 +802,73 @@ static void jv_test(void) {
     jv exploded = jv_string_explode(imploded);
     jv expected = jv_parse("[65533,65533,65533,65533,65533,65533,0,65533,1114111,65533]");
     assert(jv_equal(exploded, expected));
+
+    // UTF-8 validation across ASCII fast-skip boundaries (32-byte, 8-byte, scalar)
+    // and multibyte fallback re-entry.
+    {
+      char ubuf[128];
+      assert(jvp_utf8_is_valid(ubuf, ubuf) == 1);
+      for (size_t len = 1; len <= 72; len++) {
+        for (size_t k = 0; k < len; k++)
+          ubuf[k] = (char)(k & 0x7F);
+        assert(jvp_utf8_is_valid(ubuf, ubuf + len) == 1);
+      }
+
+      static const struct {
+        unsigned char bytes[4];
+        size_t len;
+        int valid;
+      } cases[] = {
+        {{0xC2, 0x80, 0, 0}, 2, 1},
+        {{0xC3, 0xA9, 0, 0}, 2, 1},
+        {{0xE0, 0xA0, 0x80, 0}, 3, 1},
+        {{0xED, 0x9F, 0xBF, 0}, 3, 1},
+        {{0xF0, 0x90, 0x80, 0x80}, 4, 1},
+        {{0xF4, 0x8F, 0xBF, 0xBF}, 4, 1},
+        {{0x80, 0, 0, 0}, 1, 0},
+        {{0xC0, 0xAF, 0, 0}, 2, 0},
+        {{0xE0, 0x9F, 0xBF, 0}, 3, 0},
+        {{0xED, 0xA0, 0x80, 0}, 3, 0},
+        {{0xED, 0xBF, 0xBF, 0}, 3, 0},
+        {{0xF0, 0x8F, 0xBF, 0xBF}, 4, 0},
+        {{0xF4, 0x90, 0x80, 0x80}, 4, 0},
+        {{0xF5, 0x80, 0x80, 0x80}, 4, 0},
+        {{0xFF, 0, 0, 0}, 1, 0},
+        {{0xC3, 0, 0, 0}, 1, 0},
+        {{0xE2, 0x82, 0, 0}, 2, 0},
+        {{0xF0, 0x9F, 0x9A, 0}, 3, 0},
+      };
+
+      for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
+        for (size_t pre = 0; pre <= 40; pre++) {
+          // Test both at end of buffer (exercises scalar/8-byte tails and
+          // truncated sequences) and with a 33-byte ASCII suffix (ensures
+          // every offset 0..31 is inside a 32-byte SWAR block).
+          static const size_t posts[] = {0, 33};
+          for (size_t pi = 0; pi < sizeof(posts) / sizeof(posts[0]); pi++) {
+            size_t post = posts[pi];
+            memset(ubuf, 'a', pre + cases[c].len + post);
+            memcpy(ubuf + pre, cases[c].bytes, cases[c].len);
+            assert(jvp_utf8_is_valid(ubuf, ubuf + pre + cases[c].len + post) == cases[c].valid);
+          }
+        }
+      }
+
+      // Multibyte prefix followed by 0..40 ASCII bytes, then valid/invalid tail.
+      for (size_t mid = 0; mid <= 40; mid++) {
+        size_t pos = 0;
+        ubuf[pos++] = (char)0xC3;
+        ubuf[pos++] = (char)0xA9;
+        memset(ubuf + pos, 'x', mid);
+        pos += mid;
+        ubuf[pos++] = (char)0xE6;
+        ubuf[pos++] = (char)0x97;
+        ubuf[pos++] = (char)0xA5;
+        assert(jvp_utf8_is_valid(ubuf, ubuf + pos) == 1);
+        ubuf[pos - 3] = (char)0x80;
+        assert(jvp_utf8_is_valid(ubuf, ubuf + pos) == 0);
+      }
+    }
   }
 
   /// Objects
