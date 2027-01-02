@@ -802,7 +802,10 @@ int jvp_number_cmp(jv a, jv b) {
   // decimal form of that double, so comparisons stay transitive
   int a_literal = jvp_number_is_literal(a);
   if (da == db && isfinite(da) && (a_literal || jvp_number_is_literal(b))) {
-    decNumberDoublePrecision native;
+    struct {
+      decNumber number;
+      decNumberUnit units[(DEC_NUMBER_DOUBLE_PRECISION + DECDPUN - 1)/DECDPUN];
+    } native;
     struct {
       decNumber number;
       decNumberUnit units[1];
