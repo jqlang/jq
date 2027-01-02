@@ -44,10 +44,10 @@ int jq_set_colors(const char *code_str) {
   for (num_colors = 0;; num_colors++) {
     codes[num_colors] = code_str;
     code_str += strspn(code_str, "0123456789;");
-    if (code_str[0] == '\0' || num_colors + 1 >= COLORS_LEN) {
-      break;
-    } else if (code_str[0] != ':') {
+    if (code_str[0] != '\0' && code_str[0] != ':') {
       return 0; // invalid character
+    } else if (code_str[0] == '\0' || num_colors + 1 >= COLORS_LEN) {
+      break;
     }
     code_str++;
   }

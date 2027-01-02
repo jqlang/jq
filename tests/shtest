@@ -1178,7 +1178,8 @@ cmp $d/color $d/expect
 # Check invalid JQ_COLORS
 echo 'Failed to set $JQ_COLORS' > $d/expect_warning
 $JQ -Ccn '[{"a":true,"b":false},"abc",123,null]' > $d/expect
-for colors in '/' '[30' '30m' '30:31m:32' '30:*:31' 'invalid'; do
+for colors in '/' '[30' '30m' '30:31m:32' '30:*:31' 'invalid' \
+  '0:0:0:0:0:0:0:37m' '0:0:0:0:0:0:0:invalid' '0:0:0:0:0:0:0:37m:0'; do
   export JQ_COLORS=$colors
   $JQ -Ccn '[{"a":true,"b":false},"abc",123,null]' > $d/color 2>$d/warning
   cmp $d/color $d/expect
