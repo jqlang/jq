@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include "jv.h"
+#include "jq_version.h"
 
 #ifdef __cplusplus
 extern "C" {

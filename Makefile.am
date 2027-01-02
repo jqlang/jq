@@ -35,12 +35,12 @@ ACLOCAL_AMFLAGS = -I config/m4
 # header file creation so we'll use good old make
 if MAINTAINER_MODE
 BUILT_SOURCES = src/lexer.h src/lexer.c src/parser.h src/parser.c \
-                src/builtin.inc src/config_opts.inc src/version.h
+                src/builtin.inc src/config_opts.inc src/jq_version.h
 src/lexer.c: src/lexer.l
 	$(AM_V_LEX) flex -o src/lexer.c --header-file=src/lexer.h $<
 src/lexer.h: src/lexer.c
 else
-BUILT_SOURCES = src/builtin.inc src/config_opts.inc src/version.h
+BUILT_SOURCES = src/builtin.inc src/config_opts.inc src/jq_version.h
 .y.c:
 	$(AM_V_YACC) [ "$(<D)" = "$(@D)" ] || cp $(<D)/$(@F) $@
 	$(AM_V_YACC) [ "$(<D)" = "$(@D)" ] || cp $(<D)/$(*F).h $*.h
@@ -69,9 +69,11 @@ libjq_la_LIBADD += -lshlwapi
 libjq_la_LDFLAGS += -no-undefined
 endif
 
-include_HEADERS = src/jv.h src/jq.h
+include_HEADERS = src/jv.h src/jq.h src/jq_version.h
 
-AM_CPPFLAGS = -I$(srcdir)/src -I$(srcdir)/vendor
+$(libjq_la_OBJECTS): src/jq_version.h
+
+AM_CPPFLAGS = -I$(builddir)/src -I$(srcdir)/src -I$(srcdir)/vendor
 
 ### Address sanitizer (ASan)
 
@@ -102,13 +104,13 @@ endif
 
 ### Building the jq binary
 
-# Remake the version.h header file if, and only if, the git ID has changed
+# Remake the jq_version.h header file if, and only if, the git ID has changed
 .PHONY: .FORCE
 .FORCE:
 generate_ver = ver="`{ $(srcdir)/scripts/version || echo '$(VERSION)' ; } | xargs printf '\043define JQ_VERSION \"%s\"\n'`"
-.remake-version-h: .FORCE
-	@ $(generate_ver); test "x`cat src/version.h 2>/dev/null`" = "x$$ver" || touch .remake-version-h
-src/version.h: .remake-version-h
+.remake-jq-version-h: .FORCE
+	@ $(generate_ver); test "x`cat src/jq_version.h 2>/dev/null`" = "x$$ver" || touch .remake-jq-version-h
+src/jq_version.h: .remake-jq-version-h
 	mkdir -p src
 	$(AM_V_GEN) $(generate_ver); echo "$$ver" > $@
 src/config_opts.inc:
@@ -117,7 +119,7 @@ src/config_opts.inc:
 	  ./config.status --config; \
 	else echo "(unknown)"; \
 	fi | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/"/' -e 's/^/#define JQ_CONFIG /' > $@
-src/main.c: src/version.h src/config_opts.inc
+src/main.c: src/jq_version.h src/config_opts.inc
 
 src/builtin.inc: $(srcdir)/src/builtin.jq
 	mkdir -p src
@@ -129,7 +131,7 @@ src/builtin.inc: $(srcdir)/src/builtin.jq
 	    -e 's/ \([123456789]\)/ 0\1/g' > $@
 src/builtin.o: src/builtin.inc
 
-CLEANFILES = src/version.h .remake-version-h src/builtin.inc src/config_opts.inc
+CLEANFILES = src/jq_version.h .remake-jq-version-h src/builtin.inc src/config_opts.inc
 
 bin_PROGRAMS = jq
 jq_SOURCES = src/main.c
@@ -240,7 +242,7 @@ DOC_FILES = docs/content docs/public docs/templates                     \
 
 EXTRA_DIST = $(DOC_FILES) $(man_MANS) $(TESTS) $(TEST_LOG_COMPILER)     \
         jq.1.prebuilt jq.spec src/lexer.c src/lexer.h src/parser.c      \
-        src/parser.h src/version.h src/builtin.jq scripts/version       \
+        src/parser.h src/builtin.jq scripts/version                     \
         libjq.pc src/jq.rc src/jq.exe.manifest tests/long-paths.ps1     \
         tests/modules/a.jq tests/modules/b/b.jq tests/modules/c/c.jq    \
         tests/modules/c/d.jq tests/modules/c/sibling.jq                 \
