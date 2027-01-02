@@ -253,6 +253,7 @@ enum {
   JV_PARSE_SEQ              = 1,
   JV_PARSE_STREAMING        = 2,
   JV_PARSE_STREAM_ERRORS    = 4,
+  JV_PARSE_NO_ERROR_CONTEXT = 8, /* omit the input text from jv_parse_custom_flags() errors */
 };
 
 jv jv_parse(const char* string);
