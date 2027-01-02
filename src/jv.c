@@ -1055,7 +1055,35 @@ jv jv_array_slice(jv a, int start, int end) {
 }
 
 static jv jv_array_indexes_naive(jv a, jv b);
-static int jv_array_indexes_contains_number(jv x) {   jv_kind k = jv_get_kind(jv_copy(x));   if (k == JV_KIND_NUMBER) { jv_free(x); return 1; }   if (k == JV_KIND_ARRAY) {     int n = jv_array_length(jv_copy(x));     for (int i = 0; i < n; i++) {       if (jv_array_indexes_contains_number(jv_array_get(jv_copy(x), i))) { jv_free(x); return 1; }     }   } else if (k == JV_KIND_OBJECT) {     jv_object_foreach(x, key, val) {       int found_key = jv_array_indexes_contains_number(key); int found_val = jv_array_indexes_contains_number(val); if (found_key || found_val) { jv_free(x); return 1; } }   }   jv_free(x);   return 0; } static int jv_array_indexes_elem_equal(jv a, int ai, jv b, int bi) {
+static int jv_array_indexes_contains_number(jv x) {
+  jv_kind k = jv_get_kind(x);
+  if (k == JV_KIND_NUMBER) {
+    jv_free(x);
+    return 1;
+  }
+  if (k == JV_KIND_ARRAY) {
+    int n = jv_array_length(jv_copy(x));
+    for (int i = 0; i < n; i++) {
+      if (jv_array_indexes_contains_number(jv_array_get(jv_copy(x), i))) {
+        jv_free(x);
+        return 1;
+      }
+    }
+  } else if (k == JV_KIND_OBJECT) {
+    jv_object_foreach(x, key, val) {
+      int found_key = jv_array_indexes_contains_number(key);
+      int found_val = jv_array_indexes_contains_number(val);
+      int found = found_key || found_val;
+      if (found) {
+        jv_free(x);
+        return 1;
+      }
+    }
+  }
+  jv_free(x);
+  return 0;
+}
+static int jv_array_indexes_elem_equal(jv a, int ai, jv b, int bi) {
 	return jv_equal(jv_array_get(jv_copy(a), ai), jv_array_get(jv_copy(b), bi));
 }
 
@@ -1068,7 +1096,7 @@ jv jv_array_indexes(jv a, jv b) {
 		jv_free(b);
 		return res;
 	}
-	/* jv_equal is not transitive for numbers mixing decNumber literals and doubles, so KMP pi/fallback can give false positives/negatives; use naive when any number is involved. */ { int has_number = 0; for (int i = 0; i < alen && !has_number; i++) has_number = jv_array_indexes_contains_number(jv_array_get(jv_copy(a), i)); for (int i = 0; i < blen && !has_number; i++) has_number = jv_array_indexes_contains_number(jv_array_get(jv_copy(b), i)); if (has_number) { jv_free(res); return jv_array_indexes_naive(a, b); } } int *pi = malloc(sizeof(int) * blen);
+	/* jv_equal is not transitive for numbers mixing decNumber literals and doubles, so KMP pi/fallback can give false positives/negatives; use naive when the needle contains a number. */ { int has_number = 0; for (int i = 0; i < blen && !has_number; i++) has_number = jv_array_indexes_contains_number(jv_array_get(jv_copy(b), i)); if (has_number) { jv_free(res); return jv_array_indexes_naive(a, b); } } int *pi = malloc(sizeof(int) * blen);
 	if (pi == NULL) {
 		jv_free(res);
 		return jv_array_indexes_naive(a, b);
