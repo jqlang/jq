@@ -66,6 +66,12 @@ If you're not using the latest git version but instead building a released tarba
 
 ##### Cross-Compilation
 
+Run `make compile-check` on the build machine to prepare jq and its enabled tests,
+then run `make run-check` from that build tree on the target. A shared build
+needs its libraries at the configured paths. For a static out-of-tree build,
+invoke `../jq/configure --disable-shared` from the build directory and copy
+the source and build directories together.
+
 For details on cross-compilation, check out the [GitHub Actions file](.github/workflows/ci.yml) and the [cross-compilation wiki page](https://github.com/jqlang/jq/wiki/Cross-compilation).
 
 ## Community & Support
