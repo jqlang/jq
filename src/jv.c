@@ -1060,10 +1060,17 @@ jv jv_array_concat(jv a, jv b) {
   assert(JVP_HAS_KIND(a, JV_KIND_ARRAY));
   assert(JVP_HAS_KIND(b, JV_KIND_ARRAY));
 
-  // FIXME: could be faster
-  jv_array_foreach(b, i, elem) {
-    a = jv_array_append(a, elem);
-    if (!jv_is_valid(a)) break;
+  int alen = jvp_array_length(a);
+  int blen = jvp_array_length(b);
+  if (blen > 0) {
+    // Grow once, then copy the elements into the new slots.
+    a = jv_array_set(a, alen + blen - 1, jv_null());
+    if (jv_is_valid(a)) {
+      jv *dst = jvp_array_read(a, alen);
+      jv *src = jvp_array_read(b, 0);
+      for (int i = 0; i < blen; i++)
+        dst[i] = jv_copy(src[i]);
+    }
   }
   jv_free(b);
   return a;
