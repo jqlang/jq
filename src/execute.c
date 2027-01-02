@@ -393,21 +393,20 @@ jv jq_next(jq_state *jq) {
         int stack_in = opdesc->stack_in;
         if (stack_in == -1) stack_in = pc[1];
         param = jq->stk_top;
-        for (int i=0; i<stack_in; i++) {
-          if (i != 0) {
+        for (int i=0; i<stack_in && param; i++) {
+          if (i != 0)
             printf(" | ");
-            param = *stack_block_next(&jq->stk, param);
-          }
-          if (!param) break;
           jv_dump(jv_copy(*(jv*)stack_block(&jq->stk, param)), JV_PRINT_REFCOUNT);
           //printf("<%d>", jv_get_refcnt(param->val));
           //printf(" -- ");
           //jv_dump(jv_copy(jq->path), 0);
+          param = *stack_block_next(&jq->stk, param);
         }
         if (jq->debug_trace_enabled & JQ_DEBUG_TRACE_DETAIL) {
-          while ((param = *stack_block_next(&jq->stk, param))) {
+          while (param) {
             printf(" || ");
             jv_dump(jv_copy(*(jv*)stack_block(&jq->stk, param)), JV_PRINT_REFCOUNT);
+            param = *stack_block_next(&jq->stk, param);
           }
         }
       } else {

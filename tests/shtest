@@ -1675,4 +1675,11 @@ if ! $msys && ! $mingw && [ -c /dev/full ]; then
   fi
 fi
 
+# --debug-trace=all does not read past an empty stack and prints the top
+# stack value when stack_in is 0
+$VALGRIND $Q "$JQ" -b -cn --debug-trace=all '[1, empty]' > $d/out
+grep -q '^\[1\]$' $d/out
+$VALGRIND $Q "$JQ" -b -cn --debug-trace=all '1 + (2, 3)' > $d/out
+grep -q 'JUMP .* || 2 || null$' $d/out
+
 exit 0
