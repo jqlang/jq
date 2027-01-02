@@ -343,6 +343,26 @@ static jv jv_dels(jv t, jv keys, int *marked) {
 #define MAX_PATH_DEPTH (10000)
 #endif
 
+// Returns the index in the array t of the element at index k of its slice,
+// or -1 if the slice has no such element.
+static int slice_element_index(jv t, jv slice, jv k) {
+  int start, end, idx = -1;
+  jv e = parse_slice(t, slice, &start, &end);
+  if (jv_get_kind(e) == JV_KIND_TRUE && !jvp_number_is_nan(k)) {
+    double didx = jv_number_value(k);
+    if (didx < INT_MIN) didx = INT_MIN;
+    if (didx > INT_MAX) didx = INT_MAX;
+    int i = (int)didx;
+    if (i < 0)
+      i += end - start;
+    if (i >= 0 && i < end - start)
+      idx = start + i;
+  }
+  jv_free(e);
+  jv_free(k);
+  return idx;
+}
+
 jv jv_setpath(jv root, jv path, jv value) {
   if (jv_get_kind(path) != JV_KIND_ARRAY) {
     jv_free(value);
@@ -375,6 +395,19 @@ jv jv_setpath(jv root, jv path, jv value) {
    * reduction with `setpath/2`, i.e., with `|=`.
    */
   if (jv_get_kind(pathcurr) == JV_KIND_OBJECT) {
+    // Set an existing element of the slice directly in the array
+    if (jv_get_kind(root) == JV_KIND_ARRAY) {
+      jv k = jv_array_get(jv_copy(pathrest), 0);
+      if (jv_get_kind(k) == JV_KIND_NUMBER) {
+        int idx = slice_element_index(jv_copy(root), jv_copy(pathcurr), k);
+        if (idx >= 0) {
+          jv_free(pathcurr);
+          return jv_setpath(root, jv_array_set(pathrest, 0, jv_number(idx)), value);
+        }
+      } else {
+        jv_free(k);
+      }
+    }
     // Assignment to slice -- dunno yet how to avoid the extra copy
     return jv_set(root, pathcurr,
                   jv_setpath(jv_get(jv_copy(root), jv_copy(pathcurr)), pathrest, value));
