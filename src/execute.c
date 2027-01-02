@@ -482,6 +482,17 @@ jv jq_next(jq_state *jq) {
       break;
     }
 
+    case PUSHV_UNDER: {
+      uint16_t level = *pc++;
+      uint16_t var = *pc++;
+      // stack_push may move the frame, so copy the value first.
+      jv v = jv_copy(*frame_local_var(jq, var, level));
+      jv input = stack_pop(jq);
+      stack_push(jq, v);
+      stack_push(jq, input);
+      break;
+    }
+
     case PUSHK_UNDER: {
       jv v = jv_array_get(jv_copy(frame_current(jq)->bc->constants), *pc++);
       assert(jv_is_valid(v));

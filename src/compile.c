@@ -1219,7 +1219,13 @@ static int expand_call_arglist(block* b, jv args, jv *env) {
           inst_free(i);
           // arguments should be pushed in reverse order, prepend them to prelude
           errors += expand_call_arglist(&body, args, env);
-          prelude = BLOCK(gen_subexp(body), prelude);
+          // A single local load cannot branch or change the path.
+          if (block_is_single(body) && body.first->op == LOADV &&
+              body.first->bound_by && body.first->bound_by->op == STOREV)
+            body.first->op = PUSHV_UNDER;
+          else
+            body = gen_subexp(body);
+          prelude = BLOCK(body, prelude);
           actual_args++;
         }
         assert(curr->op == CALL_JQ);

@@ -987,6 +987,19 @@ reduce .[] as $x (0; . + $x)
 [1,2,4]
 7
 
+# A builtin argument can refer to an outer variable across backtracking.
+.offset as $d | def shifted: .[] - $d; [.values | shifted]
+{"offset":3,"values":[10,20]}
+[7,17]
+
+.i as $i | path(.values[$i+0])
+{"i":1,"values":[10,20]}
+["values",1]
+
+["a","b"] as $p | path(getpath($p))
+{"a":{"b":42}}
+["a","b"]
+
 reduce .[] as [$i, {j:$j}] (0; . + $i - $j)
 [[2,{"j":1}], [5,{"j":3}], [6,{"j":4}]]
 5
