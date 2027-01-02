@@ -1508,6 +1508,21 @@ tabs() { i=0; while [ $i -lt $1 ]; do printf '\t'; i=$((i + 1)); done; }
 "$JQ" -b --tab -n "[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]" > $d/out
 cmp $d/out $d/expected
 
+if $msys || $mingw; then
+  # The bundled strptime() must not read outside its month table
+  "$JQ" -b -nc '
+    ("2015 366" | strptime("%Y %j")),
+    ("2015 0 0", "2012 53 6", "2015 53 6" | strptime("%Y %U %w"))
+  ' > $d/out
+  cat > $d/expected <<'EOF'
+[2016,0,1,0,0,0,5,0]
+[2014,11,28,0,0,0,0,361]
+[2013,0,5,0,0,0,6,4]
+[2016,0,9,0,0,0,6,8]
+EOF
+  cmp $d/out $d/expected
+fi
+
 if ! $msys && ! $mingw; then
   # Test handling of timezones -- #2429, #2475
   if ! r=$(TZ=Asia/Tokyo "$JQ" -b -rn '1731627341 | strflocaltime("%F %T %z %Z")') \
