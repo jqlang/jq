@@ -2463,6 +2463,10 @@ true
 null
 true
 
+. == (. + 0)
+1.2345678901234567e31
+true
+
 
 # Applying arithmetic to the value will truncate the result to double
 
