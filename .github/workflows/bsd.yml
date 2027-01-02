@@ -54,7 +54,7 @@ jobs:
         with:
           submodules: true
       - name: Build and test
-        uses: vmactions/netbsd-vm@v1.5.3
+        uses: vmactions/netbsd-vm@v1.5.5
         with:
           usesh: true
           cache-after-prepare: true
