@@ -32,6 +32,12 @@ def _modify(paths; update):
         )
     ) | . as $dot | $dot[0] | delpaths($dot[1]);
 def map_values(f): .[] |= f;
+def chunks_by(f):
+  reduce .[] as $i ({v: []};
+    ($i | [f]) as $k
+    | if $k != .k then .v += [[$i]] else .v[-1] += [$i] end
+    | .k = $k
+  ).v;
 
 # recurse
 def recurse(f): def r: ., (f | r); r;

@@ -1738,6 +1738,21 @@ jq \'group_by(\.foo)\'
 .
 .IP "" 0
 .
+.SS "chunks_by(path_expression)"
+\fBchunks_by(\.foo) takes as input an array, chunks *consecutive* elements with the same\fR\.foo` field into the array, and output order from input ordering
+.
+.IP "" 4
+.
+.nf
+
+jq \'chunks_by(\.foo)\'
+   [{"foo":1, "bar":10}, {"foo":1, "bar":20}, {"foo":3, "bar":100}, {"foo":1, "bar":1}]
+=> [[{"foo":1, "bar":10}, {"foo":1, "bar":20}], [{"foo":3, "bar":100}], [{"foo":1, "bar":1}]]
+.
+.fi
+.
+.IP "" 0
+.
 .SS "min, max, min_by(path_exp), max_by(path_exp)"
 Find the minimum or maximum element of the input array\.
 .
