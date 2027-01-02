@@ -217,6 +217,11 @@ static void jv_dump_term(struct dtoa_context* C, jv x, int flags, int indent, FI
   char buf[JVP_DTOA_FMT_MAX_LEN];
   const char* color = 0;
   double refcnt = (flags & JV_PRINT_REFCOUNT) ? jv_get_refcnt(x) - 1 : -1;
+  if (jv_get_kind(x) == JV_KIND_NUMBER && jvp_number_is_nan(x)) {
+    // JSON doesn't have NaN, so we'll render it as "null"
+    jv_free(x);
+    x = jv_null();
+  }
   if ((flags & JV_PRINT_COLOR) && jv_get_kind(x) != JV_KIND_INVALID) {
     color = colors[(int)jv_get_kind(x) - 1];
     put_str(color, F, S, flags & JV_PRINT_ISATTY);
@@ -250,26 +255,17 @@ static void jv_dump_term(struct dtoa_context* C, jv x, int flags, int indent, FI
     put_str("true", F, S, flags & JV_PRINT_ISATTY);
     break;
   case JV_KIND_NUMBER: {
-    if (jvp_number_is_nan(x)) {
-      jv_dump_term(C, jv_null(), flags, indent, F, S);
-    } else {
 #ifdef USE_DECNUM
-      const char * literal_data = jv_number_get_literal(x);
-      if (literal_data) {
-        put_str(literal_data, F, S, flags & JV_PRINT_ISATTY);
-      } else {
+    const char * literal_data = jv_number_get_literal(x);
+    if (literal_data) {
+      put_str(literal_data, F, S, flags & JV_PRINT_ISATTY);
+    } else {
 #endif
-        double d = jv_number_value(x);
-        if (d != d) {
-          // JSON doesn't have NaN, so we'll render it as "null"
-          put_str("null", F, S, flags & JV_PRINT_ISATTY);
-        } else {
-          // Normalise infinities to something we can print in valid JSON
-          if (d > DBL_MAX) d = DBL_MAX;
-          if (d < -DBL_MAX) d = -DBL_MAX;
-          put_str(jvp_dtoa_fmt(C, buf, d), F, S, flags & JV_PRINT_ISATTY);
-        }
-      }
+      double d = jv_number_value(x);
+      // Normalise infinities to something we can print in valid JSON
+      if (d > DBL_MAX) d = DBL_MAX;
+      if (d < -DBL_MAX) d = -DBL_MAX;
+      put_str(jvp_dtoa_fmt(C, buf, d), F, S, flags & JV_PRINT_ISATTY);
 #ifdef USE_DECNUM
     }
 #endif
