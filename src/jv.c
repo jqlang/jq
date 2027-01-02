@@ -1446,8 +1446,8 @@ jv jv_string_split(jv j, jv sep) {
 
   if (seplen == 0) {
     int c;
-    while ((jstr = jvp_utf8_next(jstr, jend, &c))) {
-      a = jv_array_append(a, jv_string_append_codepoint(jv_string(""), c));
+    for (p = jstr; (s = jvp_utf8_next(p, jend, &c)); p = s) {
+      a = jv_array_append(a, jv_string_sized(p, s - p));
       if (!jv_is_valid(a)) break;
     }
   } else {
