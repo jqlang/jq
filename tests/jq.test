@@ -1137,6 +1137,27 @@ label $out | . as [$a] ?// $b | {$a, $b}, break $out
 [7]
 [{"a":7,"b":null}]
 
+# Computed object keys with internal bindings inside ?// alternatives
+[. as {("a" // "b"): $v} ?// [$v] | $v]
+{"a": 1, "b": 2}
+[1]
+
+. as {(reduce (1, 2) as $x (0; . + $x) | tostring): $v} ?// [$v] | $v
+{"3": 42, "null": 0}
+42
+
+[. as {(foreach ("a", "b") as $x (""; . + $x)): $v} ?// [$v] | $v]
+{"a": 1, "ab": 2, "b": 3}
+[1, 2]
+
+. as {("a" // "b"): $x, "c": [$y]} ?// {$a} | [$x, $y, $a]
+{"a": 1, "b": 2, "c": 3}
+[null, null, 1]
+
+. as {("a" as $x | $x): $x, "c": [$y]} ?// {$a} | [$x, $y, $a]
+{"a": 1, "c": 3}
+[null, null, 1]
+
 # break passes through try and ? to its label
 [label $out | try (1, break $out, 2) catch ., 3]
 null

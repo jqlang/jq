@@ -960,7 +960,9 @@ block gen_or(block a, block b) {
 
 block gen_destructure_alt(block matcher) {
   for (inst *i = matcher.first; i; i = i->next) {
-    if (i->op == STOREV) {
+    // Only rewrite unbound pattern variables, not internal variables already
+    // bound inside computed object key expressions (e.g. //, reduce, foreach).
+    if (i->op == STOREV && !i->bound_by) {
       i->op = STOREVN;
     }
   }
