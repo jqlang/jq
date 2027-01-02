@@ -1479,6 +1479,19 @@ def inc(x): x |= .+1; inc(.[].a)
 {"a":[{"b":5}]}
 {"a":[{"c":3,"b":5}]}
 
+# getpath/1 must reject broken paths in path expressions
+try path(.a | [.] | getpath([0]) | .x) catch .
+{"a":{"x":1}}
+"Invalid path expression near attempt to access element [0] of [{\"x\":1}]"
+
+try ((.a | {} | getpath(["x"])) = 42) catch .
+{"a":null}
+"Invalid path expression near attempt to access element [\"x\"] of {}"
+
+path(.a | select(getpath(["x"]) == 1) | .x)
+{"a":{"x":1}}
+["a","x"]
+
 # #2051, deletion using assigning empty against arrays
 (.[] | select(. >= 2)) |= empty
 [1,5,3,0,7]
