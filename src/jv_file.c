@@ -67,8 +67,13 @@ jv jv_load_file(const char* filename, int raw) {
     } else {
       jv_parser_set_buf(parser, p, n, !feof(file));
       jv value;
-      while (jv_is_valid((value = jv_parser_next(parser))))
+      while (jv_is_valid((value = jv_parser_next(parser)))) {
         data = jv_array_append(data, value);
+        if (!jv_is_valid(data))
+          break;
+      }
+      if (!jv_is_valid(data))
+        break;
       if (jv_invalid_has_msg(jv_copy(value))) {
         jv_free(data);
         data = value;
