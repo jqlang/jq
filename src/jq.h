@@ -3,9 +3,7 @@
 
 #include <stdio.h>
 #include "jv.h"
-#ifndef JQ_VERSION
 #include "jq_version.h"
-#endif
 
 #ifdef __cplusplus
 extern "C" {
