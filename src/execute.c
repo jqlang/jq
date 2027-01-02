@@ -695,6 +695,34 @@ jv jq_next(jq_state *jq) {
       break;
     }
 
+    // Save the path being tracked by path(f) in a variable, to bring it back
+    // with RESTORE_PATH after backtracking. Outside of path(f), save null.
+    case SAVE_PATH: {
+      uint16_t level = *pc++;
+      uint16_t v = *pc++;
+      jv* var = frame_local_var(jq, v, level);
+      jv_free(*var);
+      if (jq->subexp_nest == 0 && jv_get_kind(jq->path) == JV_KIND_ARRAY)
+        *var = JV_ARRAY(jv_copy(jq->path), jv_copy(jq->value_at_path));
+      else
+        *var = jv_null();
+      break;
+    }
+
+    case RESTORE_PATH: {
+      uint16_t level = *pc++;
+      uint16_t v = *pc++;
+      jv* var = frame_local_var(jq, v, level);
+      if (jv_get_kind(*var) == JV_KIND_ARRAY) {
+        jv_free(jq->path);
+        jq->path = jv_array_get(jv_copy(*var), 0);
+        jv_free(jq->value_at_path);
+        jq->value_at_path = jv_array_get(*var, 1);
+        *var = jv_null();
+      }
+      break;
+    }
+
     case ON_BACKTRACK(PATH_BEGIN):
     case ON_BACKTRACK(PATH_END): {
       jv_free(jq->path);
