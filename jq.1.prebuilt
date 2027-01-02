@@ -4121,10 +4121,13 @@ jq \'(\.\.|select(type=="boolean")) |= if \. then 1 else 0 end\'
 .IP "" 0
 .
 .SS "Arithmetic update\-assignment: +=, \-=, *=, /=, %=, //="
-jq has a few operators of the form \fBa op= b\fR, which are all equivalent to \fB(b as $b | a |= \. op $b)\fR\. So, \fB+= 1\fR can be used to increment values, being the same as \fB|= \. + 1\fR\.
+jq has a few operators of the form \fBa op= b\fR\. Except for \fB//=\fR, they are all equivalent to \fB(b as $b | a |= \. op $b)\fR\. So, \fB+= 1\fR can be used to increment values, being the same as \fB|= \. + 1\fR\.
 .
 .P
 Note that the right\-hand side \fBb\fR is evaluated with the same input as the left\-hand side, not with the value at the path being updated\. So \fB\.a += \.b\fR adds the value of \fB\.b\fR to \fB\.a\fR, whereas \fB\.a |= \. + \.b\fR would look up \fB\.b\fR inside the value of \fB\.a\fR\. If \fBb\fR outputs multiple values, then \fBa op= b\fR outputs one result for each of them\.
+.
+.P
+\fBa //= b\fR sets the values at the paths of \fBa\fR that are \fBnull\fR or \fBfalse\fR to \fBb\fR\. The paths are determined first, and \fBb\fR is evaluated only if there is such a value\. Otherwise the input is output once, unchanged, even if \fBb\fR would output no values or multiple values\.
 .
 .IP "" 4
 .
@@ -4142,6 +4145,10 @@ jq \'\.a += (1,2)\'
    {"a": 0}
 => {"a": 1}
    {"a": 2}
+
+jq \'\.[] //= error("unset")\'
+   [1, 2]
+=> [1, 2]
 .
 .fi
 .
