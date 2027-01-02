@@ -1054,7 +1054,7 @@ jv jv_array_slice(jv a, int start, int end) {
   return jvp_array_slice(a, start, end);
 }
 
-jv jv_array_indexes(jv a, jv b) {
+static jv jv_array_indexes_naive(jv a, jv b) {
   jv res = jv_array();
   int idx = -1;
   int alen = jv_array_length(jv_copy(a));
@@ -1114,6 +1114,78 @@ static jvp_string* jvp_string_alloc(uint32_t size) {
 static jv jvp_string_copy_replace_bad(const char* data, uint32_t length) {
   const char* end = data + length;
   const char* i = data;
+static int jv_array_indexes_elem_equal(jv a, int ai, jv b, int bi) {
+	return jv_equal(jv_array_get(jv_copy(a), ai), jv_array_get(jv_copy(b), bi));
+}
+
+jv jv_array_indexes(jv a, jv b) {
+	jv res = jv_array();
+	int alen = jv_array_length(jv_copy(a));
+	int blen = jv_array_length(jv_copy(b));
+	if (blen == 0 || blen > alen) {
+		jv_free(a);
+		jv_free(b);
+		return res;
+	}
+	int *pi = malloc(sizeof(int) * blen);
+	if (pi == NULL) {
+		jv_free(res);
+		return jv_array_indexes_naive(a, b);
+	}
+	pi[0] = 0;
+	for (int i = 1; i < blen; i++) {
+		int j = pi[i - 1];
+		while (j > 0) {
+			int eq = jv_array_indexes_elem_equal(b, i, b, j);
+			if (eq < 0) {
+				free(pi);
+				jv_free(res);
+				return jv_array_indexes_naive(a, b);
+			}
+			if (eq)
+				break;
+			j = pi[j - 1];
+		}
+		int eq = jv_array_indexes_elem_equal(b, i, b, j);
+		if (eq < 0) {
+			free(pi);
+			jv_free(res);
+			return jv_array_indexes_naive(a, b);
+		}
+		pi[i] = eq ? j + 1 : j;
+	}
+	int j = 0;
+	for (int i = 0; i < alen; i++) {
+		while (j > 0) {
+			int eq = jv_array_indexes_elem_equal(a, i, b, j);
+			if (eq < 0) {
+				free(pi);
+				jv_free(res);
+				return jv_array_indexes_naive(a, b);
+			}
+			if (eq)
+				break;
+			j = pi[j - 1];
+		}
+		int eq = jv_array_indexes_elem_equal(a, i, b, j);
+		if (eq < 0) {
+			free(pi);
+			jv_free(res);
+			return jv_array_indexes_naive(a, b);
+		}
+		if (eq)
+			j++;
+		if (j == blen) {
+			res = jv_array_append(res, jv_number(i - blen + 1));
+			j = pi[j - 1];
+		}
+	}
+	free(pi);
+	jv_free(a);
+	jv_free(b);
+	return res;
+}
+
 
   // worst case: all bad bytes, each becomes a 3-byte U+FFFD
   uint64_t maxlength = (uint64_t)length * 3 + 1;
