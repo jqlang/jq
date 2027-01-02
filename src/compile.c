@@ -829,7 +829,26 @@ static block bind_alternation_matchers(block matchers, block body) {
   // We're done with these insts now.
   block_free(altmatchers);
 
-  return bind_matcher(preamble, BLOCK(mb, final_matcher, body));
+  // Bind each alternative's pattern STOREV/STOREVN to the preamble slots
+  // without capturing variable references inside computed object keys; bind
+  // body normally so it reads the preamble slots.
+  block all_matchers = BLOCK(mb, final_matcher);
+  for (inst *p = preamble.first; p; p = p->next) {
+    if (p->op == STOREV && !p->bound_by) {
+      p->bound_by = p;
+      p->any_unbound = 0;
+      for (inst *i = all_matchers.first; i; i = i->next) {
+        if ((i->op == STOREV || i->op == STOREVN) && !i->bound_by &&
+            !strcmp(i->symbol, p->symbol)) {
+          i->bound_by = p;
+          i->any_unbound = 0;
+        }
+      }
+      block_bind_subblock(inst_block(p), body, OP_HAS_VARIABLE, 0);
+    }
+  }
+
+  return BLOCK(preamble, all_matchers, body);
 }
 
 block gen_reduce(block source, block matcher, block init, block body) {
