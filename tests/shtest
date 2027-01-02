@@ -690,6 +690,17 @@ EOF
 printf '[[] []]\n' | $VALGRIND $Q "$JQ" -b -c --stream-errors . > $d/out
 cmp $d/out $d/expected
 
+## Regression test for the streaming parser without a depth limit
+"$JQ" -nr '"[" * 10000 + "]" * 10000' > $d/in
+[ "$($VALGRIND $Q "$JQ" -b -n --stream 'reduce inputs as $x (0; . + 1)' < $d/in)" -eq 10000 ]
+for input in '"[" * 10001' '"{\"a\":" * 10001'; do
+  "$JQ" -nr "$input" > $d/in
+  ret=0
+  $VALGRIND $Q "$JQ" -b --stream . < $d/in > /dev/null 2> $d/err || ret=$?
+  [ "$ret" -eq 5 ]
+  grep 'Exceeds depth limit for parsing' $d/err > /dev/null
+done
+
 # debug, stderr
 $VALGRIND $Q "$JQ" -b -n '"test", {} | debug, stderr' >/dev/null
 "$JQ" -b -n -c -j '"hello\nworld", null, [false, 0], {"foo":["bar"]}, "\n" | stderr' >$d/out 2>$d/err

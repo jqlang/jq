@@ -260,6 +260,8 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
 
   switch (ch) {
   case '[':
+    if (p->stacklen >= MAX_PARSING_DEPTH)
+      return "Exceeds depth limit for parsing";
     if (jv_is_valid(p->next) || p->last_seen == JV_LAST_VALUE)
       return "Expected a separator between values";
     if (p->last_seen == JV_LAST_OPEN_OBJECT)
@@ -279,6 +281,8 @@ static pfunc stream_token(struct jv_parser* p, char ch) {
     break;
 
   case '{':
+    if (p->stacklen >= MAX_PARSING_DEPTH)
+      return "Exceeds depth limit for parsing";
     if (p->last_seen == JV_LAST_VALUE)
       return "Expected a separator between values";
     if (p->last_seen == JV_LAST_OPEN_OBJECT)
