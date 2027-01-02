@@ -1164,6 +1164,8 @@ static int expand_call_arglist(block* b, jv args, jv *env) {
       } else if (!curr->bound_by) {
         if (curr->symbol[0] == '*' && curr->symbol[1] >= '1' && curr->symbol[1] <= '3' && curr->symbol[2] == '\0')
           locfile_locate(curr->locfile, curr->source, "jq: error: break used outside labeled control structure");
+        else if (curr->op == LOADV && strncmp(curr->symbol, "*label-", 7) == 0)
+          locfile_locate(curr->locfile, curr->source, "jq: error: label $%s is not defined", curr->symbol + 7);
         else if (curr->op == LOADV)
           locfile_locate(curr->locfile, curr->source, "jq: error: $%s is not defined", curr->symbol);
         else
