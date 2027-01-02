@@ -1370,6 +1370,16 @@ jq: 3 compile errors
 EOF
 diff $d/out $d/expected
 
+# Test that the error marker lines up in a tab-indented filter.
+if $VALGRIND $Q "$JQ" -b -n "$(printf '.[] |\n\tif . then\n\t\t"caf\303\251" |\tfoo\t| 1\n\tend')" > $d/out 2>&1; then
+  echo 'undefined function not detected'
+  exit 1
+fi
+printf '%s\n        "caf\303\251" |  foo  | 1\n                  ^^^\n%s\n' \
+  'jq: error: foo/0 is not defined at <top-level>, line 3, column 13:' \
+  'jq: 1 compile error' > $d/expected
+diff $d/out $d/expected
+
 # Test syntax error messages when error happens at the end.
 if $VALGRIND $Q "$JQ" -b -n 'if
 ' > $d/out 2>&1; then
