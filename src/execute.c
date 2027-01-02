@@ -250,13 +250,23 @@ static void path_append(jq_state* jq, jv component, jv value_at_path) {
 jv
 _jq_path_append(jq_state *jq, jv v, jv p, jv value_at_path) {
   if (jq->subexp_nest != 0 ||
-      jv_get_kind(jq->path) != JV_KIND_ARRAY ||
-      !jv_is_valid(value_at_path)) {
+      jv_get_kind(jq->path) != JV_KIND_ARRAY) {
     jv_free(v);
     jv_free(p);
     return value_at_path;
   }
-  if (!jv_identical(v, jv_copy(jq->value_at_path))) {
+  if (!jv_identical(jv_copy(v), jv_copy(jq->value_at_path))) {
+    char keybuf[30];
+    char objbuf[30];
+    jv msg = jv_string_fmt(
+        "Invalid path expression near attempt to access element %s of %s",
+        jv_dump_string_trunc(p, keybuf, sizeof(keybuf)),
+        jv_dump_string_trunc(v, objbuf, sizeof(objbuf)));
+    jv_free(value_at_path);
+    return jv_invalid_with_msg(msg);
+  }
+  jv_free(v);
+  if (!jv_is_valid(value_at_path)) {
     jv_free(p);
     return value_at_path;
   }
