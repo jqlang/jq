@@ -43,6 +43,7 @@ Makefile.in
 version.h
 jq_version.h
 .remake-version-h
+.remake-jq-version-h
 config.cache
 *.rpm
 m4/libtool.m4

@@ -108,9 +108,9 @@ endif
 .PHONY: .FORCE
 .FORCE:
 generate_ver = ver="`{ $(srcdir)/scripts/version || echo '$(VERSION)' ; } | xargs printf '\043define JQ_VERSION \"%s\"\n'`"
-.remake-version-h: .FORCE
-	@ $(generate_ver); test "x`cat src/jq_version.h 2>/dev/null`" = "x$$ver" || touch .remake-version-h
-src/jq_version.h: .remake-version-h
+.remake-jq-version-h: .FORCE
+	@ $(generate_ver); test "x`cat src/jq_version.h 2>/dev/null`" = "x$$ver" || touch .remake-jq-version-h
+src/jq_version.h: .remake-jq-version-h
 	mkdir -p src
 	$(AM_V_GEN) $(generate_ver); echo "$$ver" > $@
 src/config_opts.inc:
@@ -131,7 +131,7 @@ src/builtin.inc: $(srcdir)/src/builtin.jq
 	    -e 's/ \([123456789]\)/ 0\1/g' > $@
 src/builtin.o: src/builtin.inc
 
-CLEANFILES = src/jq_version.h .remake-version-h src/builtin.inc src/config_opts.inc
+CLEANFILES = src/jq_version.h .remake-jq-version-h src/builtin.inc src/config_opts.inc
 
 bin_PROGRAMS = jq
 jq_SOURCES = src/main.c
