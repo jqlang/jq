@@ -1941,6 +1941,22 @@ unique
 []
 [null,null,null,null]
 
+[min(1,2), max(1,2), max(1,2,4,3)]
+null
+[1,2,4]
+
+[max(.[]), min(.[])]
+[3,1,2]
+[3,1]
+
+[max(null), min(false,true)]
+null
+[null,false]
+
+[min(empty), max(empty)]
+null
+[]
+
 .foo[.baz]
 {"foo":{"bar":4},"baz":"bar"}
 4

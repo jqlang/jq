@@ -1619,10 +1619,14 @@ sections:
             input: '[{"foo":1, "bar":10}, {"foo":3, "bar":100}, {"foo":1, "bar":1}]'
             output: ['[[{"foo":1, "bar":10}, {"foo":1, "bar":1}], [{"foo":3, "bar":100}]]']
 
-      - title: "`min`, `max`, `min_by(path_exp)`, `max_by(path_exp)`"
+      - title: "`min`, `max`, `min(f)`, `max(f)`, `min_by(path_exp)`, `max_by(path_exp)`"
         body: |
 
           Find the minimum or maximum element of the input array.
+
+          The `min(f)` and `max(f)` functions apply the filter `f` to
+          each input and return its minimum or maximum result. If `f`
+          produces no values, they produce no output.
 
           The `min_by(path_exp)` and `max_by(path_exp)` functions allow
           you to specify a particular field or property to examine, e.g.
@@ -1635,6 +1639,12 @@ sections:
           - program: 'max_by(.foo)'
             input: '[{"foo":1, "bar":14}, {"foo":2, "bar":3}]'
             output: ['{"foo":2, "bar":3}']
+          - program: 'max(.[])'
+            input: '[3,1,4,1,5]'
+            output: ['5']
+          - program: '[min(empty), max(empty)]'
+            input: '[]'
+            output: ['[]']
 
       - title: "`unique`, `unique_by(path_exp)`"
         body: |
