@@ -210,9 +210,6 @@ enum {
 #define DEC_NUMBER_STRING_GUARD       (14)
 #define DEC_NUMBER_DOUBLE_EXTRA_UNITS ((DEC_NUMBER_DOUBLE_PRECISION - DECNUMDIGITS + DECDPUN - 1)/DECDPUN)
 
-// A binary64 significand times 5^1074 has at most 767 decimal digits.
-#define DEC_NUMBER_BINARY64_DIGITS 767
-
 #include "jv_thread.h"
 #ifdef WIN32
 #ifndef __MINGW32__
@@ -622,23 +619,6 @@ static double jvp_literal_number_to_double(jv j) {
   return jvp_strtod(tsd_dtoa_context_get(), literal, &end);
 }
 
-static void jvp_double_to_dec_number(decNumber *number, double value) {
-  if (isinf(value)) {
-    decNumberFromString(number, signbit(value) ? "-Infinity" : "Infinity", DEC_CONTEXT());
-    return;
-  }
-
-  struct dtoa_context *ctx = tsd_dtoa_context_get();
-  int decimal_point, negative;
-  char *end;
-  char *digits = jvp_dtoa(ctx, value, 2, DEC_NUMBER_BINARY64_DIGITS, &decimal_point, &negative, &end);
-  int exponent = decimal_point - (int)(end - digits);
-  char literal[DEC_NUMBER_BINARY64_DIGITS + DEC_NUMBER_STRING_GUARD + 1];
-  snprintf(literal, sizeof(literal), "%s%se%d", negative ? "-" : "", digits, exponent);
-  jvp_freedtoa(ctx, digits);
-  decNumberFromString(number, literal, DEC_CONTEXT());
-}
-
 static const char* jvp_literal_number_literal(jv n) {
   assert(JVP_HAS_FLAGS(n, JVP_FLAGS_NUMBER_LITERAL));
   decNumber *pdec = jvp_dec_number_ptr(n);
@@ -791,27 +771,15 @@ int jvp_number_cmp(jv a, jv b) {
   assert(JVP_HAS_KIND(b, JV_KIND_NUMBER));
 
 #ifdef USE_DECNUM
-  int a_literal = jvp_number_is_literal(a);
-  int b_literal = jvp_number_is_literal(b);
-  if (a_literal || b_literal) {
-    struct {
-      decNumber number;
-      decNumberUnit units[(DEC_NUMBER_BINARY64_DIGITS - DECNUMDIGITS + DECDPUN - 1)/DECDPUN];
-    } native;
+  if (JVP_HAS_FLAGS(a, JVP_FLAGS_NUMBER_LITERAL) && JVP_HAS_FLAGS(b, JVP_FLAGS_NUMBER_LITERAL)) {
     struct {
       decNumber number;
       decNumberUnit units[1];
     } res;
 
-    if (a_literal != b_literal) {
-      double value = a_literal ? b.u.number : a.u.number;
-      if (isnan(value))
-        return 1;
-      jvp_double_to_dec_number(&native.number, value);
-    }
     decNumberCompare(&res.number,
-                     a_literal ? jvp_dec_number_ptr(a) : &native.number,
-                     b_literal ? jvp_dec_number_ptr(b) : &native.number,
+                     jvp_dec_number_ptr(a),
+                     jvp_dec_number_ptr(b),
                      DEC_CONTEXT()
                      );
     if (decNumberIsZero(&res.number)) {
@@ -826,11 +794,39 @@ int jvp_number_cmp(jv a, jv b) {
   double da = jv_number_value(a), db = jv_number_value(b);
   if (da < db) {
     return -1;
-  } else if (da == db) {
-    return 0;
-  } else {
+  } else if (da > db) {
     return 1;
   }
+#ifdef USE_DECNUM
+  // A literal that rounds to a computed double is compared with the shortest
+  // decimal form of that double, so comparisons stay transitive
+  int a_literal = jvp_number_is_literal(a);
+  if (da == db && isfinite(da) && (a_literal || jvp_number_is_literal(b))) {
+    decNumberDoublePrecision native;
+    struct {
+      decNumber number;
+      decNumberUnit units[1];
+    } res;
+    char buf[JVP_DTOA_FMT_MAX_LEN];
+
+    decNumberFromString(&native.number,
+                        jvp_dtoa_fmt(tsd_dtoa_context_get(), buf, da),
+                        DEC_CONTEXT());
+    decNumberCompare(&res.number,
+                     a_literal ? jvp_dec_number_ptr(a) : &native.number,
+                     a_literal ? &native.number : jvp_dec_number_ptr(b),
+                     DEC_CONTEXT()
+                     );
+    if (decNumberIsZero(&res.number)) {
+      return 0;
+    } else if (decNumberIsNegative(&res.number)) {
+      return -1;
+    } else {
+      return 1;
+    }
+  }
+#endif
+  return da == db ? 0 : 1;
 }
 
 static int jvp_number_equal(jv a, jv b) {
