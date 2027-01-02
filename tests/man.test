@@ -845,6 +845,14 @@ null
 42
 1
 
+.a = .b // "default"
+{}
+{"a":null}
+
+.a = (.b // "default")
+{}
+{"a":"default"}
+
 try .a catch ". is not an object"
 true
 ". is not an object"
