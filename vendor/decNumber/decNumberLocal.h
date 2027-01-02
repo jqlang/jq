@@ -286,18 +286,9 @@
   /* subnormals).  The unsigned integer pow is used as a temporary    */
   /* variable. */
   #define TODIGIT(u, cut, c, pow) {       \
-    *(c)='0';                             \
-    pow=DECPOWERS[cut]*2;                 \
-    if ((u)>pow) {                        \
-      pow*=4;                             \
-      if ((u)>=pow) {(u)-=pow; *(c)+=8;}  \
-      pow/=2;                             \
-      if ((u)>=pow) {(u)-=pow; *(c)+=4;}  \
-      pow/=2;                             \
-      }                                   \
-    if ((u)>=pow) {(u)-=pow; *(c)+=2;}    \
-    pow/=2;                               \
-    if ((u)>=pow) {(u)-=pow; *(c)+=1;}    \
+    pow=DECPOWERS[cut];                   \
+    *(c)=(char)('0'+(u)/pow);             \
+    (u)%=pow;                             \
     }
 
   /* ---------------------------------------------------------------- */
