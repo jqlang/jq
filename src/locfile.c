@@ -60,6 +60,19 @@ static int locfile_line_length(struct locfile* l, int line) {
   return l->linemap[line+1] - l->linemap[line] -1;   // -1 to omit \n
 }
 
+// Returns the line that marks the bytes from start to end of the source line
+// printed above it. Tabs before start are kept, as their width is up to the
+// terminal, and each multibyte character takes one column.
+static jv locfile_marker(const char* line, int start, int end) {
+  jv marker = jv_string("");
+  for (int i = 0; i < end; i++) {
+    if (i != start && (line[i] & 0xC0) == 0x80)
+      continue;
+    marker = jv_string_append_str(marker, i >= start ? "^" : line[i] == '\t' ? "\t" : " ");
+  }
+  return marker;
+}
+
 void locfile_locate(struct locfile* l, location loc, const char* fmt, ...) {
   va_list fmtargs;
   va_start(fmtargs, fmt);
@@ -79,14 +92,14 @@ void locfile_locate(struct locfile* l, location loc, const char* fmt, ...) {
   int startline = locfile_get_line(l, loc.start);
   int offset = l->linemap[startline];
   int end = MIN(loc.end, MAX(l->linemap[startline+1] - 1, loc.start + 1));
-  jv underline = jv_string_repeat(jv_string("^"), end - loc.start);
-  jv m2 = jv_string_fmt("%s at %s, line %d, column %d:\n    %.*s\n    %*s",
+  jv marker = locfile_marker(l->data + offset, loc.start - offset, end - offset);
+  jv m2 = jv_string_fmt("%s at %s, line %d, column %d:\n    %.*s\n    %s",
                         jv_string_value(m1), jv_string_value(l->fname),
                         startline + 1, loc.start - offset + 1,
                         locfile_line_length(l, startline), l->data + offset,
-                        end - offset, jv_string_value(underline));
+                        jv_string_value(marker));
   jv_free(m1);
-  jv_free(underline);
+  jv_free(marker);
   jq_report_error(l->jq, m2);
   return;
 }
