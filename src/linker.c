@@ -75,6 +75,10 @@ static jv build_lib_search_chain(jq_state *jq, jv search_path, jv jq_origin, jv 
     if (strcmp(".",jv_string_value(path)) == 0) {
       expanded_elt = jv_copy(path);
     } else if (strncmp("$ORIGIN/",jv_string_value(path),sizeof("$ORIGIN/") - 1) == 0) {
+      if (jv_get_kind(jq_origin) != JV_KIND_STRING) {
+        jv_free(path);
+        continue;
+      }
       expanded_elt = jv_string_fmt("%s/%s",
                                jv_string_value(jq_origin),
                                jv_string_value(path) + sizeof ("$ORIGIN/") - 1);
