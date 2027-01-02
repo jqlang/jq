@@ -73,3 +73,16 @@ null
 map(@base64d)
 ["YWJjZA==", "YWJjZA", "YWJjZGU=", "YWJjZGU", "YWJjZGVm", "YQ==", "=="]
 ["abcd","abcd","abcde","abcde","abcdef","a",""]
+
+# line breaks are ignored, other whitespace is not
+map(@base64d)
+["YWJj\nZGVm\n", "YWJj\r\nZGVm\r\n", "YW\nJj", "YWI=\n", "YQ=\n=\n", "YWJjZA\n", "\n"]
+["abcdef","abcdef","abc","ab","a","abcd",""]
+
+.[] | try @base64d catch .
+["YWJj ZGVm", "YWJj\t", "YWI= ", "YQ==\nYQ==", "YWJjZ\n"]
+"string (\"YWJj ZGVm\") is not valid base64 data"
+"string (\"YWJj\\t\") is not valid base64 data"
+"string (\"YWI= \") is not valid base64 data"
+"string (\"YQ==\\nYQ==\") is not valid base64 data"
+"string (\"YWJjZ\\n\") trailing base64 byte found"
