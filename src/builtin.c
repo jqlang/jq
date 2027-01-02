@@ -661,6 +661,11 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
     return type_error(fmt, "is not a valid format");
   }
   const char* fmt_s = jv_string_value(fmt);
+  if (strlen(fmt_s) != (size_t)jv_string_length_bytes(jv_copy(fmt))) {
+    jv_free(input);
+    jv msg = jv_string_concat(fmt, jv_string(" is not a valid format"));
+    return jv_is_valid(msg) ? jv_invalid_with_msg(msg) : msg;
+  }
   if (!strcmp(fmt_s, "json")) {
     jv_free(fmt);
     return jv_dump_string(input, 0);

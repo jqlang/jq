@@ -106,6 +106,19 @@ map(@base64d)
 "<script>hax</script>"
 "<b>&lt;script&gt;hax&lt;/script&gt;</b>"
 
+# Format names containing NUL are rejected rather than truncated
+try format("json\u0000bogus") catch .
+1
+"json\u0000bogus is not a valid format"
+
+try format("base64\u0000") catch .
+"a"
+"base64\u0000 is not a valid format"
+
+try format("\u0000json") catch .
+1
+"\u0000json is not a valid format"
+
 [.[]|tojson|fromjson]
 ["foo", 1, ["a", 1, "b", 2, {"foo":"bar"}]]
 ["foo",1,["a",1,"b",2,{"foo":"bar"}]]
