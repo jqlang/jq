@@ -866,6 +866,14 @@ if ! HOME="$mods/home2" $VALGRIND $Q $JQ -n 'include "g"; empty'; then
     exit 1
 fi
 
+# Only ~/.jq is sourced, not files in other places where modules are looked for
+mkdir -p $d/home/jq
+echo '.users[].name' > $d/home/jq/main.jq
+if ! HOME="$d/home" $VALGRIND $Q $JQ -n empty; then
+    echo "~/jq/main.jq is sourced as if it were ~/.jq" 1>&2
+    exit 1
+fi
+
 (
 cd "$JQBASEDIR" # so that relative library paths are guaranteed correct
 if ! $VALGRIND $Q $JQ -L ./tests/modules -ne 'import "test_bind_order" as check; check::check==true'; then
