@@ -2525,7 +2525,7 @@ jq: error: Invalid escape at line 1, column 4 (while parsing '"\ "') at <top-lev
     include "\ "; 0
              ^^
 
-# the marker lines up with the token after multibyte characters
+# the marker accounts for multibyte characters and tabs before and in the token
 %%FAIL
 "é → ✓" | foo
 jq: error: foo/0 is not defined at <top-level>, line 1, column 16:
@@ -2533,10 +2533,10 @@ jq: error: foo/0 is not defined at <top-level>, line 1, column 16:
               ^^^
 
 %%FAIL
-module "é"; 0
+module "é		"; 0
 jq: error: Module metadata must be an object at <top-level>, line 1, column 8:
-    module "é"; 0
-           ^^^
+    module "é    "; 0
+           ^^^^^^^
 
 %%FAIL
 import "nonexistent" as x {search: "$ORIGIN/lib"}; .
