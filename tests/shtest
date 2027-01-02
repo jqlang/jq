@@ -1046,6 +1046,22 @@ JQ_COLORS='::::::::' "$JQ" -b -Ccn . > $d/color
 printf '\033[mnull\033[0m\n' > $d/expect
 cmp $d/color $d/expect
 
+## Default colors, NaN
+"$JQ" -b -Ccn nan > $d/color
+printf '\033[0;90mnull\033[0m\n' > $d/expect
+cmp $d/color $d/expect
+
+## Non-default colors, NaN (number color must not leak onto null)
+JQ_COLORS='90:31:32:4;33' "$JQ" -b -Ccn '[nan,1]' > $d/color
+{
+  printf '\033[1;39m[\033[0m'
+  printf '\033[90mnull\033[0m'
+  printf '\033[1;39m,\033[0m'
+  printf '\033[4;33m1\033[0m'
+  printf '\033[1;39m]\033[0m\n'
+} > $d/expect
+cmp $d/color $d/expect
+
 ## Default colors, complex input
 "$JQ" -b -Ccn '[{"a":true,"b":false},"abc",123,null]' > $d/color
 {
