@@ -532,6 +532,15 @@ del(.[2:4],.[0],.[-2:])
 [0,1,"a","b",4,5,6,7]
 [0,1,"a","b","c",4,5,6,7]
 
+# Assignments to multiple slices are applied in reverse order (#2811)
+(.[0:2], .[3:4]) = ["a","b","c","d"]
+[1,2,3,4]
+["a","b","c","d",3,"a","b","c","d"]
+
+(.[0:2], .[3:4]) = []
+[1,2,3,4]
+[3]
+
 # Slices at large offsets (issue #1108)
 #
 # This is written this way because [range(<large number>)] is

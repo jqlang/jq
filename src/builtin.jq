@@ -11,7 +11,7 @@ def add(f): reduce f as $x (null; . + $x);
 def add: add(.[]);
 def del(f): delpaths([path(f)]);
 def abs: if . < 0 then - . else . end;
-def _assign(paths; $value): reduce path(paths) as $p (.; setpath($p; $value));
+def _assign(paths; $value): [path(paths)] as $ps | reduce ($ps | [range(length - 1; -1; -1) as $i | .[$i]][]) as $p (.; setpath($p; $value));
 def _modify(paths; update):
     reduce path(paths) as $p ([., []];
         . as $dot
