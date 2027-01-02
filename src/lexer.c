@@ -802,6 +802,8 @@ static const flex_int16_t yy_chk[393] =
 #include <assert.h>
 #include "jv_alloc.h"
 #include "compile.h"
+#include "jv_dtoa.h"
+#include "jv_dtoa_tsd.h"
 
 struct lexer_param;
 
@@ -814,14 +816,14 @@ struct lexer_param;
     yyset_extra(yylloc->end, yyscanner);         \
   } while (0);
 
-#line 817 "src/lexer.c"
+#line 819 "src/lexer.c"
 
-#line 26 "src/lexer.l"
+#line 28 "src/lexer.l"
   static int enter(int opening, int state, yyscan_t yyscanner);
   static int try_exit(int closing, int state, yyscan_t yyscanner);
-#line 822 "src/lexer.c"
-#define YY_NO_INPUT 1
 #line 824 "src/lexer.c"
+#define YY_NO_INPUT 1
+#line 826 "src/lexer.c"
 
 #define INITIAL 0
 #define IN_PAREN 1
@@ -1113,10 +1115,10 @@ YY_DECL
 		}
 
 	{
-#line 39 "src/lexer.l"
+#line 41 "src/lexer.l"
 
 
-#line 1119 "src/lexer.c"
+#line 1121 "src/lexer.c"
 
 	while ( /*CONSTCOND*/1 )		/* loops until end-of-file is reached */
 		{
@@ -1175,223 +1177,232 @@ do_action:	/* This label is used only to access EOF actions. */
 
 case 1:
 YY_RULE_SETUP
-#line 41 "src/lexer.l"
+#line 43 "src/lexer.l"
 { yy_push_state(IN_COMMENT, yyscanner); }
 	YY_BREAK
 
 case 2:
 /* rule 2 can match eol */
 YY_RULE_SETUP
-#line 43 "src/lexer.l"
+#line 45 "src/lexer.l"
 { }
 	YY_BREAK
 case 3:
 /* rule 3 can match eol */
 YY_RULE_SETUP
-#line 44 "src/lexer.l"
+#line 46 "src/lexer.l"
 { yy_pop_state(yyscanner); }
 	YY_BREAK
 
 case YY_STATE_EOF(IN_COMMENT):
-#line 46 "src/lexer.l"
+#line 48 "src/lexer.l"
 { yy_pop_state(yyscanner); }
 	YY_BREAK
 case 4:
 YY_RULE_SETUP
-#line 48 "src/lexer.l"
+#line 50 "src/lexer.l"
 { return NEQ; }
 	YY_BREAK
 case 5:
 YY_RULE_SETUP
-#line 49 "src/lexer.l"
+#line 51 "src/lexer.l"
 { return EQ; }
 	YY_BREAK
 case 6:
 YY_RULE_SETUP
-#line 50 "src/lexer.l"
+#line 52 "src/lexer.l"
 { return AS; }
 	YY_BREAK
 case 7:
 YY_RULE_SETUP
-#line 51 "src/lexer.l"
+#line 53 "src/lexer.l"
 { return IMPORT; }
 	YY_BREAK
 case 8:
 YY_RULE_SETUP
-#line 52 "src/lexer.l"
+#line 54 "src/lexer.l"
 { return INCLUDE; }
 	YY_BREAK
 case 9:
 YY_RULE_SETUP
-#line 53 "src/lexer.l"
+#line 55 "src/lexer.l"
 { return MODULE; }
 	YY_BREAK
 case 10:
 YY_RULE_SETUP
-#line 54 "src/lexer.l"
+#line 56 "src/lexer.l"
 { return DEF; }
 	YY_BREAK
 case 11:
 YY_RULE_SETUP
-#line 55 "src/lexer.l"
+#line 57 "src/lexer.l"
 { return IF; }
 	YY_BREAK
 case 12:
 YY_RULE_SETUP
-#line 56 "src/lexer.l"
+#line 58 "src/lexer.l"
 { return THEN; }
 	YY_BREAK
 case 13:
 YY_RULE_SETUP
-#line 57 "src/lexer.l"
+#line 59 "src/lexer.l"
 { return ELSE; }
 	YY_BREAK
 case 14:
 YY_RULE_SETUP
-#line 58 "src/lexer.l"
+#line 60 "src/lexer.l"
 { return ELSE_IF; }
 	YY_BREAK
 case 15:
 YY_RULE_SETUP
-#line 59 "src/lexer.l"
+#line 61 "src/lexer.l"
 { return AND; }
 	YY_BREAK
 case 16:
 YY_RULE_SETUP
-#line 60 "src/lexer.l"
+#line 62 "src/lexer.l"
 { return OR; }
 	YY_BREAK
 case 17:
 YY_RULE_SETUP
-#line 61 "src/lexer.l"
+#line 63 "src/lexer.l"
 { return END; }
 	YY_BREAK
 case 18:
 YY_RULE_SETUP
-#line 62 "src/lexer.l"
+#line 64 "src/lexer.l"
 { return REDUCE; }
 	YY_BREAK
 case 19:
 YY_RULE_SETUP
-#line 63 "src/lexer.l"
+#line 65 "src/lexer.l"
 { return FOREACH; }
 	YY_BREAK
 case 20:
 YY_RULE_SETUP
-#line 64 "src/lexer.l"
+#line 66 "src/lexer.l"
 { return DEFINEDOR; }
 	YY_BREAK
 case 21:
 YY_RULE_SETUP
-#line 65 "src/lexer.l"
+#line 67 "src/lexer.l"
 { return TRY; }
 	YY_BREAK
 case 22:
 YY_RULE_SETUP
-#line 66 "src/lexer.l"
+#line 68 "src/lexer.l"
 { return CATCH; }
 	YY_BREAK
 case 23:
 YY_RULE_SETUP
-#line 67 "src/lexer.l"
+#line 69 "src/lexer.l"
 { return LABEL; }
 	YY_BREAK
 case 24:
 YY_RULE_SETUP
-#line 68 "src/lexer.l"
+#line 70 "src/lexer.l"
 { return BREAK; }
 	YY_BREAK
 case 25:
 YY_RULE_SETUP
-#line 69 "src/lexer.l"
+#line 71 "src/lexer.l"
 { return LOC; }
 	YY_BREAK
 case 26:
 YY_RULE_SETUP
-#line 70 "src/lexer.l"
+#line 72 "src/lexer.l"
 { return SETPIPE; }
 	YY_BREAK
 case 27:
 YY_RULE_SETUP
-#line 71 "src/lexer.l"
+#line 73 "src/lexer.l"
 { return SETPLUS; }
 	YY_BREAK
 case 28:
 YY_RULE_SETUP
-#line 72 "src/lexer.l"
+#line 74 "src/lexer.l"
 { return SETMINUS; }
 	YY_BREAK
 case 29:
 YY_RULE_SETUP
-#line 73 "src/lexer.l"
+#line 75 "src/lexer.l"
 { return SETMULT; }
 	YY_BREAK
 case 30:
 YY_RULE_SETUP
-#line 74 "src/lexer.l"
+#line 76 "src/lexer.l"
 { return SETDIV; }
 	YY_BREAK
 case 31:
 YY_RULE_SETUP
-#line 75 "src/lexer.l"
+#line 77 "src/lexer.l"
 { return SETMOD; }
 	YY_BREAK
 case 32:
 YY_RULE_SETUP
-#line 76 "src/lexer.l"
+#line 78 "src/lexer.l"
 { return SETDEFINEDOR; }
 	YY_BREAK
 case 33:
 YY_RULE_SETUP
-#line 77 "src/lexer.l"
+#line 79 "src/lexer.l"
 { return LESSEQ; }
 	YY_BREAK
 case 34:
 YY_RULE_SETUP
-#line 78 "src/lexer.l"
+#line 80 "src/lexer.l"
 { return GREATEREQ; }
 	YY_BREAK
 case 35:
 YY_RULE_SETUP
-#line 79 "src/lexer.l"
+#line 81 "src/lexer.l"
 { return REC; }
 	YY_BREAK
 case 36:
 YY_RULE_SETUP
-#line 80 "src/lexer.l"
+#line 82 "src/lexer.l"
 { return yytext[0];}
 	YY_BREAK
 case 37:
 YY_RULE_SETUP
-#line 82 "src/lexer.l"
+#line 84 "src/lexer.l"
 {
   return enter(yytext[0], YY_START, yyscanner);
 }
 	YY_BREAK
 case 38:
 YY_RULE_SETUP
-#line 86 "src/lexer.l"
+#line 88 "src/lexer.l"
 {
   return try_exit(yytext[0], YY_START, yyscanner);
 }
 	YY_BREAK
 case 39:
 YY_RULE_SETUP
-#line 90 "src/lexer.l"
+#line 92 "src/lexer.l"
 {
   yylval->literal = jv_string_sized(yytext + 1, yyleng - 1); return FORMAT;
 }
 	YY_BREAK
 case 40:
 YY_RULE_SETUP
-#line 94 "src/lexer.l"
+#line 96 "src/lexer.l"
 {
-   yylval->literal = jv_parse_sized(yytext, yyleng); return LITERAL;
+#ifdef USE_DECNUM
+   yylval->literal = jv_number_with_literal(yytext);
+#else
+   char *end = 0;
+   double d = jvp_strtod(tsd_dtoa_context_get(), yytext, &end);
+   yylval->literal = (end == 0 || *end != 0) ? jv_invalid() : jv_number(d);
+#endif
+   if (jv_get_kind(yylval->literal) == JV_KIND_INVALID)
+     yylval->literal = jv_invalid_with_msg(jv_string("Invalid numeric literal"));
+   return LITERAL;
 }
 	YY_BREAK
 case 41:
 YY_RULE_SETUP
-#line 98 "src/lexer.l"
+#line 109 "src/lexer.l"
 {
   yy_push_state(IN_QQSTRING, yyscanner);
   return QQSTRING_START;
@@ -1400,14 +1411,14 @@ YY_RULE_SETUP
 
 case 42:
 YY_RULE_SETUP
-#line 104 "src/lexer.l"
+#line 115 "src/lexer.l"
 {
     return enter(QQSTRING_INTERP_START, YY_START, yyscanner);
   }
 	YY_BREAK
 case 43:
 YY_RULE_SETUP
-#line 107 "src/lexer.l"
+#line 118 "src/lexer.l"
 {
     yy_pop_state(yyscanner);
     return QQSTRING_END;
@@ -1416,7 +1427,7 @@ YY_RULE_SETUP
 case 44:
 /* rule 44 can match eol */
 YY_RULE_SETUP
-#line 111 "src/lexer.l"
+#line 122 "src/lexer.l"
 {
     /* pass escapes to the json parser */
     jv escapes = jv_string_fmt("\"%.*s\"", (int)yyleng, yytext);
@@ -1428,7 +1439,7 @@ YY_RULE_SETUP
 case 45:
 /* rule 45 can match eol */
 YY_RULE_SETUP
-#line 118 "src/lexer.l"
+#line 129 "src/lexer.l"
 {
     yylval->literal = jv_string_sized(yytext, yyleng);
     return QQSTRING_TEXT;
@@ -1436,7 +1447,7 @@ YY_RULE_SETUP
 	YY_BREAK
 case 46:
 YY_RULE_SETUP
-#line 122 "src/lexer.l"
+#line 133 "src/lexer.l"
 {
     return INVALID_CHARACTER;
   }
@@ -1444,36 +1455,36 @@ YY_RULE_SETUP
 
 case 47:
 YY_RULE_SETUP
-#line 128 "src/lexer.l"
+#line 139 "src/lexer.l"
 { yylval->literal = jv_string(yytext); return IDENT;}
 	YY_BREAK
 case 48:
 YY_RULE_SETUP
-#line 129 "src/lexer.l"
+#line 140 "src/lexer.l"
 { yylval->literal = jv_string(yytext+1); return FIELD;}
 	YY_BREAK
 case 49:
 YY_RULE_SETUP
-#line 130 "src/lexer.l"
+#line 141 "src/lexer.l"
 { yylval->literal = jv_string(yytext+1); return BINDING;}
 	YY_BREAK
 case 50:
 /* rule 50 can match eol */
 YY_RULE_SETUP
-#line 132 "src/lexer.l"
+#line 143 "src/lexer.l"
 {}
 	YY_BREAK
 case 51:
 YY_RULE_SETUP
-#line 134 "src/lexer.l"
+#line 145 "src/lexer.l"
 { return INVALID_CHARACTER; }
 	YY_BREAK
 case 52:
 YY_RULE_SETUP
-#line 136 "src/lexer.l"
+#line 147 "src/lexer.l"
 YY_FATAL_ERROR( "flex scanner jammed" );
 	YY_BREAK
-#line 1476 "src/lexer.c"
+#line 1487 "src/lexer.c"
 case YY_STATE_EOF(INITIAL):
 case YY_STATE_EOF(IN_PAREN):
 case YY_STATE_EOF(IN_BRACKET):
@@ -2645,7 +2656,7 @@ static int yy_flex_strlen (const char * s , yyscan_t yyscanner)
 
 #define YYTABLES_NAME "yytables"
 
-#line 136 "src/lexer.l"
+#line 147 "src/lexer.l"
 
 /* perhaps these should be calls... */
 /*
