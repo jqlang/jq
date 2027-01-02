@@ -823,7 +823,7 @@ jv jv_parser_next(struct jv_parser* p) {
     assert(p->curr_buf_pos == p->curr_buf_length);
     jv_free(value);
     if (p->st == JV_PARSER_WAITING_FOR_RS) {
-      if (p->skipping_error)
+      if (!p->skipped_text)
         return jv_invalid();
       return make_error(p, "Unfinished abandoned text at EOF at line %d, column %d", p->line, p->column);
     }
