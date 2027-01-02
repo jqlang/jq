@@ -274,6 +274,22 @@ cmp $d/out $d/expected
 printf ' \n\036"ok"\n' | $VALGRIND $Q "$JQ" -b -ces --seq '. == ["ok"]' > /dev/null 2> $d/out
 cmp $d/out /dev/null
 
+# Empty or whitespace-only --seq input is not abandoned text at EOF
+printf '' | $VALGRIND $Q "$JQ" -b -c --seq . > $d/out 2>&1
+cmp $d/out /dev/null
+
+printf ' \n' | $VALGRIND $Q "$JQ" -b -c --seq . > $d/out 2>&1
+cmp $d/out /dev/null
+
+printf '' | $VALGRIND $Q "$JQ" -b -cen --seq '[inputs] == []' > /dev/null 2> $d/out
+cmp $d/out /dev/null
+
+printf ' \n' | $VALGRIND $Q "$JQ" -b -cen --seq '[inputs] == []' > /dev/null 2> $d/out
+cmp $d/out /dev/null
+
+printf '' | $VALGRIND $Q "$JQ" -b -c --seq --stream-errors . > $d/out 2>&1
+cmp $d/out /dev/null
+
 # A syntax error skips the rest of the text, up to the next RS
 cat > $d/expected <<EOF
 jq: ignoring parse error: Invalid numeric literal at line 1, column 8 (need RS to resync)
