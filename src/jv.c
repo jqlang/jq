@@ -760,39 +760,60 @@ jv jv_number_negate(jv n) {
   return jv_number(-jv_number_value(n));
 }
 
+#ifdef USE_DECNUM
+static int jvp_dec_number_cmp(decNumber *a, decNumber *b) {
+  struct {
+    decNumber number;
+    decNumberUnit units[1];
+  } res;
+
+  decNumberCompare(&res.number, a, b, DEC_CONTEXT());
+  if (decNumberIsZero(&res.number)) {
+    return 0;
+  } else if (decNumberIsNegative(&res.number)) {
+    return -1;
+  } else {
+    return 1;
+  }
+}
+#endif
+
 int jvp_number_cmp(jv a, jv b) {
   assert(JVP_HAS_KIND(a, JV_KIND_NUMBER));
   assert(JVP_HAS_KIND(b, JV_KIND_NUMBER));
 
 #ifdef USE_DECNUM
-  if (JVP_HAS_FLAGS(a, JVP_FLAGS_NUMBER_LITERAL) && JVP_HAS_FLAGS(b, JVP_FLAGS_NUMBER_LITERAL)) {
-    struct {
-      decNumber number;
-      decNumberUnit units[1];
-    } res;
-
-    decNumberCompare(&res.number,
-                     jvp_dec_number_ptr(a),
-                     jvp_dec_number_ptr(b),
-                     DEC_CONTEXT()
-                     );
-    if (decNumberIsZero(&res.number)) {
-      return 0;
-    } else if (decNumberIsNegative(&res.number)) {
-      return -1;
-    } else {
-      return 1;
-    }
+  int a_literal = jvp_number_is_literal(a), b_literal = jvp_number_is_literal(b);
+  if (a_literal && b_literal) {
+    return jvp_dec_number_cmp(jvp_dec_number_ptr(a), jvp_dec_number_ptr(b));
   }
 #endif
   double da = jv_number_value(a), db = jv_number_value(b);
   if (da < db) {
     return -1;
-  } else if (da == db) {
-    return 0;
-  } else {
+  } else if (da > db) {
     return 1;
   }
+#ifdef USE_DECNUM
+  // A literal that rounds to a computed double is compared with the shortest
+  // decimal form of that double, so comparisons stay transitive.
+  if (isfinite(da) && (a_literal || b_literal)) {
+    // The shortest form can have up to 32 digits, like 12345678901234567e15.
+    struct {
+      decNumber number;
+      decNumberUnit units[(JVP_DTOA_FMT_MAX_LEN + DECDPUN - 1) / DECDPUN];
+    } shortest;
+    char buf[JVP_DTOA_FMT_MAX_LEN];
+
+    decNumberFromString(&shortest.number,
+                        jvp_dtoa_fmt(tsd_dtoa_context_get(), buf, da),
+                        DEC_CONTEXT());
+    return a_literal
+      ? jvp_dec_number_cmp(jvp_dec_number_ptr(a), &shortest.number)
+      : jvp_dec_number_cmp(&shortest.number, jvp_dec_number_ptr(b));
+  }
+#endif
+  return da == db ? 0 : 1;
 }
 
 static int jvp_number_equal(jv a, jv b) {

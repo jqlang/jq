@@ -2816,6 +2816,18 @@ true
 null
 true
 
+.[0] as $high | .[1] as $low | ($high + 0) as $rounded | [$high == $rounded, $rounded == $low, $high == $low] == if have_decnum then [false,true,false] else [true,true,true] end
+[9007199254740993,9007199254740992]
+true
+
+0.1 == (0.1 + 0)
+null
+true
+
+. == (. + 0)
+1.2345678901234567e31
+true
+
 
 # Applying arithmetic to the value will truncate the result to double
 
@@ -2854,13 +2866,13 @@ true
 1
 
 # decnum to double conversion
-.[] as $n | $n+0 | [., tostring, . == $n]
+.[] | .+0 | [., tostring]
 [-9007199254740993, -9007199254740992, 9007199254740992, 9007199254740993, 13911860366432393]
-[-9007199254740992,"-9007199254740992",true]
-[-9007199254740992,"-9007199254740992",true]
-[9007199254740992,"9007199254740992",true]
-[9007199254740992,"9007199254740992",true]
-[13911860366432392,"13911860366432392",true]
+[-9007199254740992,"-9007199254740992"]
+[-9007199254740992,"-9007199254740992"]
+[9007199254740992,"9007199254740992"]
+[9007199254740992,"9007199254740992"]
+[13911860366432392,"13911860366432392"]
 
 # Literals with more than 17 significant digits round to the nearest double
 .[] * 1 | tostring
