@@ -63,6 +63,9 @@ printf 'A\r\nB\r\n' > $d/input
 $VALGRIND $Q "$JQ" -b -Rse '. == "A\r\nB\r\n"' $d/input
 $VALGRIND $Q "$JQ" -b -Rse '. == "A\r\nB\r\n"' < $d/input
 
+{ head -c 4091 /dev/zero | tr '\0' x; printf '\303\251\na\0b\nc'; } > $d/input
+$VALGRIND $Q $JQ -Rne '[inputs | length] == [4092, 3, 1]' $d/input
+
 ## Test constant folding
 nref=$($VALGRIND $Q "$JQ" -b -n --debug-dump-disasm '"foo"' | wc -l)
 for exp in '1+1' '1-1' '2*3' '9/3' '9%3' '9==3' '9!=3' \
