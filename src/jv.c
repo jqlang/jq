@@ -1054,7 +1054,111 @@ jv jv_array_slice(jv a, int start, int end) {
   return jvp_array_slice(a, start, end);
 }
 
+static jv jv_array_indexes_naive(jv a, jv b);
+static int jv_array_indexes_contains_number(jv x) {
+  jv_kind k = jv_get_kind(x);
+  if (k == JV_KIND_NUMBER) {
+    jv_free(x);
+    return 1;
+  }
+  if (k == JV_KIND_ARRAY) {
+    int n = jv_array_length(jv_copy(x));
+    for (int i = 0; i < n; i++) {
+      if (jv_array_indexes_contains_number(jv_array_get(jv_copy(x), i))) {
+        jv_free(x);
+        return 1;
+      }
+    }
+  } else if (k == JV_KIND_OBJECT) {
+    jv_object_foreach(x, key, val) {
+      int found_key = jv_array_indexes_contains_number(key);
+      int found_val = jv_array_indexes_contains_number(val);
+      int found = found_key || found_val;
+      if (found) {
+        jv_free(x);
+        return 1;
+      }
+    }
+  }
+  jv_free(x);
+  return 0;
+}
+static int jv_array_indexes_elem_equal(jv a, int ai, jv b, int bi) {
+	return jv_equal(jv_array_get(jv_copy(a), ai), jv_array_get(jv_copy(b), bi));
+}
+
 jv jv_array_indexes(jv a, jv b) {
+	jv res = jv_array();
+	int alen = jv_array_length(jv_copy(a));
+	int blen = jv_array_length(jv_copy(b));
+	if (blen == 0 || blen > alen) {
+		jv_free(a);
+		jv_free(b);
+		return res;
+	}
+	/* jv_equal is not transitive for numbers mixing decNumber literals and doubles, so KMP pi/fallback can give false positives/negatives; use naive when the needle contains a number. */ { int has_number = 0; for (int i = 0; i < blen && !has_number; i++) has_number = jv_array_indexes_contains_number(jv_array_get(jv_copy(b), i)); if (has_number) { jv_free(res); return jv_array_indexes_naive(a, b); } } int *pi = malloc(sizeof(int) * blen);
+	if (pi == NULL) {
+		jv_free(res);
+		return jv_array_indexes_naive(a, b);
+	}
+	pi[0] = 0;
+	for (int i = 1; i < blen; i++) {
+		int j = pi[i - 1];
+		while (j > 0) {
+			int eq = jv_array_indexes_elem_equal(b, i, b, j);
+			if (eq < 0) {
+				free(pi);
+				jv_free(res);
+				return jv_array_indexes_naive(a, b);
+			}
+			if (eq) {
+				break;
+			}
+			j = pi[j - 1];
+		}
+		int eq = jv_array_indexes_elem_equal(b, i, b, j);
+		if (eq < 0) {
+			free(pi);
+			jv_free(res);
+			return jv_array_indexes_naive(a, b);
+		}
+		pi[i] = eq ? j + 1 : j;
+	}
+	int j = 0;
+	for (int i = 0; i < alen; i++) {
+		while (j > 0) {
+			int eq = jv_array_indexes_elem_equal(a, i, b, j);
+			if (eq < 0) {
+				free(pi);
+				jv_free(res);
+				return jv_array_indexes_naive(a, b);
+			}
+			if (eq) {
+				break;
+			}
+			j = pi[j - 1];
+		}
+		int eq = jv_array_indexes_elem_equal(a, i, b, j);
+		if (eq < 0) {
+			free(pi);
+			jv_free(res);
+			return jv_array_indexes_naive(a, b);
+		}
+		if (eq) {
+			j++;
+		}
+		if (j == blen) {
+			{ int match_ok = 1; for (int t = 0; t < blen && match_ok; t++) { int eq = jv_array_indexes_elem_equal(a, i - blen + 1 + t, b, t); if (eq != 1) match_ok = 0; } if (match_ok) res = jv_array_append(res, jv_number(i - blen + 1)); }
+			j = pi[j - 1];
+		}
+	}
+	free(pi);
+	jv_free(a);
+	jv_free(b);
+	return res;
+}
+
+static jv jv_array_indexes_naive(jv a, jv b) {
   jv res = jv_array();
   int idx = -1;
   int alen = jv_array_length(jv_copy(a));
