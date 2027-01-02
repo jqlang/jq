@@ -21,6 +21,7 @@
 #include <sys/time.h>
 #include <stdlib.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <assert.h>
 #include <ctype.h>
 #include <limits.h>
@@ -1615,132 +1616,82 @@ static jv tm2jv(struct tm *tm, double fsecs) {
                   jv_number(tm->tm_yday));
 }
 
-#if defined(WIN32) && !defined(HAVE_SETENV)
-static int setenv(const char *var, const char *val, int ovr)
-{
-  BOOL b;
-  char c[2];
-  if (!ovr)
-  {
-    DWORD d;
-    d = GetEnvironmentVariableA (var, c, 2);
-    if (0 != d && GetLastError () != ERROR_ENVVAR_NOT_FOUND) {
-      return d;
-    }
-  }
-  b = SetEnvironmentVariableA (var, val);
-  if (b) {
-    return 0;
-  }
-  return 1;
+/*
+ * Returns the number of days from 1970-01-01 to the given date of the
+ * proleptic Gregorian calendar, where the month is 1 to 12.
+ * The day of the month may be out of range.
+ * The algorithm is from https://howardhinnant.github.io/date_algorithms.html.
+ */
+static int64_t days_from_civil(int64_t year, int mon, int64_t mday) {
+  year -= mon <= 2;
+  int64_t era = (year >= 0 ? year : year - 399) / 400;
+  int64_t yoe = year - era * 400;
+  int64_t doy = (153 * (mon > 2 ? mon - 3 : mon + 9) + 2) / 5 + mday - 1;
+  return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
 }
-#endif
+
+/* The inverse of days_from_civil(). */
+static void civil_from_days(int64_t days, int64_t *year, int *mon, int *mday) {
+  days += 719468;
+  int64_t era = (days >= 0 ? days : days - 146096) / 146097;
+  int64_t doe = days - era * 146097;
+  int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  int64_t doy = doe - (yoe * 365 + yoe / 4 - yoe / 100);
+  int64_t mp = (doy * 5 + 2) / 153;
+  *mday = doy - (mp * 153 + 2) / 5 + 1;
+  *mon = mp < 10 ? mp + 3 : mp - 9;
+  *year = era * 400 + yoe + (*mon <= 2);
+}
 
 /*
- * mktime() has side-effects and anyways, returns time in the local
- * timezone, not UTC.  We want timegm(), which isn't standard.
- *
- * To make things worse, mktime() tells you what the timezone
- * adjustment is, but you have to #define _BSD_SOURCE to get this
- * field of struct tm on some systems.
- *
- * This is all to blame on POSIX, of course.
- *
- * Our wrapper tries to use timegm() if available, or mktime() and
- * correct for its side-effects if possible.
- *
- * Returns (time_t)-1 on failure, which is also the valid result for
- * 1969-12-31T23:59:59Z. Tell them apart by tm_wday, which is set to -1 here
- * and overwritten by the conversion only on success.
+ * Normalizes a broken-down time in UTC, sets its day of the week and day of
+ * the year, and stores the seconds since the epoch in *secs.
+ * Returns 0 if the normalized year does not fit in tm_year.
  */
-static time_t my_mktime(struct tm *tm) {
-  tm->tm_wday = -1;
-#ifdef HAVE_TIMEGM
-  return timegm(tm);
-#elif HAVE_TM_TM_GMT_OFF
-
-  time_t t = mktime(tm);
-  if (t == (time_t)-1 && tm->tm_wday == -1)
-    return t;
-  return t + tm->tm_gmtoff;
-#elif HAVE_TM___TM_GMT_OFF
-  time_t t = mktime(tm);
-  if (t == (time_t)-1 && tm->tm_wday == -1)
-    return t;
-  return t + tm->__tm_gmtoff;
-#elif WIN32
-  return _mkgmtime(tm);
-#else
-  char *tz;
-
-  tz = (tz = getenv("TZ")) != NULL ? jv_mem_strdup(tz) : NULL;
-  if (tz != NULL)
-    setenv("TZ", "", 1);
-  time_t t = mktime(tm);
-  if (tz != NULL) {
-    setenv("TZ", tz, 1);
-    jv_mem_free(tz);
+static int my_timegm(struct tm *tm, int64_t *secs) {
+  int64_t year = (int64_t)tm->tm_year + 1900 + tm->tm_mon / 12;
+  int mon = tm->tm_mon % 12, mday;
+  if (mon < 0) {
+    mon += 12;
+    year--;
   }
-  return t;
-#endif
+  int64_t days = days_from_civil(year, mon + 1, tm->tm_mday);
+  int64_t t = days * 86400 + (int64_t)tm->tm_hour * 3600 + (int64_t)tm->tm_min * 60 + tm->tm_sec;
+  int64_t sec = t % 86400;
+  days = t / 86400;
+  if (sec < 0) {
+    sec += 86400;
+    days--;
+  }
+  civil_from_days(days, &year, &mon, &mday);
+  if (year - 1900 < INT_MIN || year - 1900 > INT_MAX)
+    return 0;
+  tm->tm_year = year - 1900;
+  tm->tm_mon = mon - 1;
+  tm->tm_mday = mday;
+  tm->tm_hour = sec / 3600;
+  tm->tm_min = sec / 60 % 60;
+  tm->tm_sec = sec % 60;
+  tm->tm_wday = ((days + 4) % 7 + 7) % 7; // 1970-01-01 was a Thursday
+  tm->tm_yday = days - days_from_civil(year, 1, 1);
+  *secs = t;
+  return 1;
 }
 
 /* Compute and set tm_wday */
 static void set_tm_wday(struct tm *tm) {
-  /*
-   * https://en.wikipedia.org/wiki/Determination_of_the_day_of_the_week#Gauss.27s_algorithm
-   * https://cs.uwaterloo.ca/~alopez-o/math-faq/node73.html
-   *
-   * Tested against gmtime() for every date from 1600-01-01 through
-   * 2400-12-31.
-   */
-  int century = (1900LL + tm->tm_year) / 100;
-  int year = (1900LL + tm->tm_year) % 100;
-  if (tm->tm_mon < 2 && --year < 0) {
-    year += 100;
-    century--;
-  }
-  /*
-   * The month value in the wday computation below is shifted so that
-   * March is 1, April is 2, .., January is 11, and February is 12.
-   */
-  int mon = tm->tm_mon - 1;
-  if (mon < 1)
-    mon += 12;
-  int wday =
-    (tm->tm_mday + (int)floor((2.6 * mon - 0.2)) + year + (int)floor(year / 4.0) + (int)floor(century / 4.0) - 2 * century) % 7;
-  if (wday < 0)
-    wday += 7;
-#if 0
-  /*
-   * Off: the bundled strptime() can leave a wrong weekday here, and %a
-   * or %u can name one that does not match the date.
-   */
-  assert(wday == tm->tm_wday || tm->tm_wday == 8);
-#endif
-  tm->tm_wday = wday;
+  int64_t days = days_from_civil((int64_t)tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday);
+  tm->tm_wday = ((days + 4) % 7 + 7) % 7;
 }
+
 /*
  * Compute and set tm_yday.
- *
+ * %j can name a day that does not match the month and day of the month.
  */
 static void set_tm_yday(struct tm *tm) {
-  static const int d[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
-  int mon = tm->tm_mon;
-  long long year = 1900LL + tm->tm_year;
-  int leap_day = 0;
-  if (tm->tm_mon > 1 &&
-      ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)))
-    leap_day = 1;
-
-  /* Bound check index into d[] */
-  if (mon < 0)
-    mon = -mon;
-  if (mon > 11)
-    mon %= 12;
-
-  /* %j can name a day that does not match the month and day of the month. */
-  tm->tm_yday = d[mon] + leap_day + tm->tm_mday - 1;
+  int64_t year = (int64_t)tm->tm_year + 1900;
+  tm->tm_yday = days_from_civil(year, tm->tm_mon + 1, tm->tm_mday) -
+                days_from_civil(year, 1, 1);
 }
 
 static jv f_strptime(jq_state *jq, jv a, jv b) {
@@ -1876,9 +1827,9 @@ static int jv2tm(jv a, struct tm *tm, int localtime) {
     tm->tm_isdst = -1;
     mktime(tm);
   } else {
-#ifdef HAVE_TIMEGM
-    timegm(tm);
-#elif HAVE_TM_TM_GMT_OFF
+    int64_t secs;
+    my_timegm(tm, &secs);
+#ifdef HAVE_TM_TM_GMT_OFF
     // tm->tm_gmtoff = 0;
     tm->tm_zone = "GMT";
 #elif HAVE_TM___TM_GMT_OFF
@@ -1904,10 +1855,10 @@ static jv f_mktime(jq_state *jq, jv a) {
   struct tm tm;
   if (!jv2tm(a, &tm, 0))
     return jv_invalid_with_msg(jv_string("mktime requires parsed datetime inputs"));
-  time_t t = my_mktime(&tm);
-  if (t == (time_t)-1 && tm.tm_wday == -1)
+  int64_t secs;
+  if (!my_timegm(&tm, &secs))
     return jv_invalid_with_msg(jv_string("invalid gmtime representation"));
-  return jv_number(t);
+  return jv_number(secs);
 }
 
 static int seconds_to_time_t(double seconds, time_t *result) {
