@@ -13,6 +13,7 @@
 tags
 
 jq
+jq.exe
 !tests/modules/lib/jq/
 jq.1
 
