@@ -1328,7 +1328,7 @@ sections:
             input: '[1,[[],{"a":2}]]'
             output: ['[[0],[1,1,"a"]]']
 
-      - title: "`add`, `add(generator)`"
+      - title: "`add`, `add(generator)`, `add(generator; init)`"
         body: |
 
           The filter `add` takes as input an array, and produces as
@@ -1340,7 +1340,8 @@ sections:
           If the input is an empty array, `add` returns `null`.
 
           `add(generator)` operates on the given generator rather than
-          the input.
+          the input. `add(generator; init)` uses `init` as the initial
+          value of the reduction.
 
         examples:
           - program: add
@@ -1355,6 +1356,9 @@ sections:
           - program: add(.[].a)
             input: '[{"a":3}, {"a":5}, {"b":6}]'
             output: ['8']
+          - program: 'add(.[]; 10)'
+            input: '[1, 2, 3]'
+            output: ['16']
 
       - title: "`any`, `any(condition)`, `any(generator; condition)`"
         body: |
