@@ -1414,10 +1414,7 @@ jv jv_string_split(jv j, jv sep) {
   if (seplen == 0) {
     int c;
     for (p = jstr; (s = jvp_utf8_next(p, jend, &c)); p = s) {
-      jv part = c < 0
-        ? jv_string_append_codepoint(jv_string(""), c)
-        : jvp_string_new(p, s - p);
-      a = jv_array_append(a, part);
+      a = jv_array_append(a, jv_string_sized(p, s - p));
       if (!jv_is_valid(a)) break;
     }
   } else {
