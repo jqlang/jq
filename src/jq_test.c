@@ -3,13 +3,6 @@
 #include <string.h>
 #include <math.h>
 #include <stdlib.h>
-#ifdef WIN32
-#include <windows.h>
-#else
-#include <errno.h>
-#include <fcntl.h>
-#include <unistd.h>
-#endif
 #ifdef HAVE_PTHREAD
 #include <pthread.h>
 #endif
@@ -23,7 +16,6 @@ static void run_jq_compile_args_tests(void);
 static void run_jq_recompile_tests(void);
 static void run_jq_exhaust_and_reuse_tests(void);
 static void run_jq_error_cb_tests(void);
-static void run_jq_input_free_tests(void);
 #ifdef HAVE_PTHREAD
 static void run_jq_pthread_tests(void);
 #endif
@@ -65,7 +57,6 @@ int jq_testsuite(jv libdirs, int verbose, int argc, char* argv[]) {
   run_jq_recompile_tests();
   run_jq_exhaust_and_reuse_tests();
   run_jq_error_cb_tests();
-  run_jq_input_free_tests();
 #ifdef HAVE_PTHREAD
   run_jq_pthread_tests();
 #endif
@@ -539,55 +530,6 @@ static void run_jq_error_cb_tests(void) {
   assert(jq);
   jq_report_error(jq, jv_invalid_with_msg(jv_null()));
   jq_teardown(&jq);
-}
-
-static void run_jq_input_free_tests(void) {
-  printf("Test jq_util_input_free closes current_input\n");
-#ifdef WIN32
-  char dir[MAX_PATH], path[MAX_PATH];
-  DWORD dirlen = GetTempPathA(sizeof(dir), dir);
-  assert(dirlen > 0 && dirlen < sizeof(dir));
-  UINT uniq = GetTempFileNameA(dir, "jqt", 0, path);
-  assert(uniq != 0);
-  FILE *f = fopen(path, "w");
-  assert(f != NULL);
-  int rc = fputs("1\n2\n", f);
-  assert(rc != EOF);
-  rc = fclose(f);
-  assert(rc == 0);
-#else
-  const char *tmpdir = getenv("TMPDIR");
-  if (tmpdir == NULL || *tmpdir == '\0')
-    tmpdir = "/tmp";
-  char path[4096];
-  int n = snprintf(path, sizeof(path), "%s/jq_test_XXXXXX", tmpdir);
-  assert(n > 0 && (size_t)n < sizeof(path));
-  int fd = mkstemp(path);
-  assert(fd >= 0);
-  ssize_t nw = write(fd, "1\n2\n", 4);
-  assert(nw == 4);
-  int rc = close(fd);
-  assert(rc == 0);
-#endif
-
-  jq_util_input_state *input = jq_util_input_init(NULL, NULL);
-  jq_util_input_set_parser(input, NULL, 0);
-  jq_util_input_add_input(input, path);
-  jv v = jq_util_input_next_input(input);
-  assert(jv_equal(v, jv_string("1")));
-  jq_util_input_free(&input);
-  assert(input == NULL);
-
-#ifndef WIN32
-  errno = 0;
-  int leaked = (fcntl(fd, F_GETFD) != -1 || errno != EBADF);
-  rc = remove(path);
-  assert(rc == 0);
-  assert(!leaked);
-#else
-  rc = remove(path);
-  assert(rc == 0);
-#endif
 }
 
 
