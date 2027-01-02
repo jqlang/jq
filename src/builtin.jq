@@ -163,9 +163,12 @@ def combinations:
           | [$x] + $y
     end;
 def combinations(n):
-    . as $dot
-      | [range(n) | $dot]
-      | combinations;
+    if n < 0 then error("combinations doesn't support negative count")
+    else
+        . as $dot
+          | [range(n) | $dot]
+          | combinations
+    end;
 # transpose a possibly jagged matrix, quickly;
 # rows are padded with nulls so the result is always rectangular.
 def transpose: [range(0; map(length)|max // 0) as $i | [.[][$i]]];
