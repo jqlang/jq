@@ -1158,6 +1158,47 @@ label $out | . as [$a] ?// $b | {$a, $b}, break $out
 {"a": 1, "c": 3}
 [null, null, 1]
 
+# Computed and interpolated object keys in ?// resolve variables from outer scope
+"a" as $a | . as {($a): $x} ?// {$a} | [$x, $a]
+{"a": 1}
+[1, null]
+
+"a" as $a | . as {"\($a)": $x} ?// {$a} | [$x, $a]
+{"a": 1}
+[1, null]
+
+"a" as $k | . as [$x] ?// {($k): $k} | [$x, $k]
+{"a": 1}
+[null, 1]
+
+"a" as $a | . as {([1] | map($a) | first): $x} ?// {$a} | [$x, $a]
+{"a": 1}
+[1, null]
+
+"b" as $a | . as {$a, ($a): $c} ?// {$d} | [$a, $c, $d]
+{"a": "x", "b": 2, "x": 99}
+["x", 2, null]
+
+"a" as $a | reduce .[] as {($a): $x} ?// {$a} ([]; . + [[$x, $a]])
+[{"a": 1}, {"a": 2}]
+[[1, null], [2, null]]
+
+"a" as $a | [foreach .[] as {($a): $x} ?// {$a} (0; . + 1; [$x, $a])]
+[{"a": 1}, {"a": 2}]
+[[1, null], [2, null]]
+
+%%FAIL
+. as {($a): $a} ?// {$b} | [$a, $b]
+jq: error: $a is not defined at <top-level>, line 1, column 8:
+    . as {($a): $a} ?// {$b} | [$a, $b]
+           ^^
+
+%%FAIL
+. as {($a): $x} ?// {$a} | [$x, $a]
+jq: error: $a is not defined at <top-level>, line 1, column 8:
+    . as {($a): $x} ?// {$a} | [$x, $a]
+           ^^
+
 # break passes through try and ? to its label
 [label $out | try (1, break $out, 2) catch ., 3]
 null
