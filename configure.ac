@@ -119,6 +119,21 @@ AS_IF([test "x$enable_decnum" != "xno"],[
    AC_DEFINE([USE_DECNUM], 1, [Define to enable decnum support.])
 ])
 
+dnl Restrict jq with Landlock on Linux. Instrumented builds (gcov, PGO) write
+dnl their profiles from within jq when it exits, which Landlock would deny.
+AC_ARG_ENABLE([landlock],
+   AS_HELP_STRING([--disable-landlock],[do not restrict jq with Landlock on Linux]))
+
+AS_IF([test "x$enable_gcov" = "xyes" && test "x$enable_landlock" = "x"],
+   [enable_landlock=no])
+
+AS_IF([test "x$enable_landlock" != "xno"],[
+   AC_CHECK_HEADER([linux/landlock.h],
+      [AC_DEFINE([USE_LANDLOCK], 1, [Define to restrict jq with Landlock.])],
+      [AS_IF([test "x$enable_landlock" = "xyes"],
+         [AC_MSG_ERROR([linux/landlock.h is required for --enable-landlock])])])
+])
+
 AM_CONDITIONAL([ENABLE_VALGRIND], [test "x$enable_valgrind" = xyes])
 AM_CONDITIONAL([ENABLE_ASAN], [test "x$enable_asan" = xyes])
 AM_CONDITIONAL([ENABLE_UBSAN], [test "x$enable_ubsan" = xyes])
