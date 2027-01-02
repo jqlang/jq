@@ -756,6 +756,11 @@ static jv f_format(jq_state *jq, jv input, jv fmt) {
       return input;
     const char* s = jv_string_value(input);
     int len = jv_string_length_bytes(jv_copy(input));
+    // Each byte may encode to 3 bytes, which overflows on 32-bit platforms.
+    if ((size_t)len > (SIZE_MAX - 1) / 3) {
+      jv_free(input);
+      return jv_invalid_with_msg(jv_string("String too long"));
+    }
     char *result = jv_mem_alloc((size_t)len * 3 + 1);
     size_t ri = 0;
     for (int i = 0; i < len; i++) {
